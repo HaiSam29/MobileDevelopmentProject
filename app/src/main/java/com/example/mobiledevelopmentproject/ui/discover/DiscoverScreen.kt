@@ -153,7 +153,12 @@ fun DiscoverScreen(
                     }
                     // Hier komt de lijst van Mohamed. Uitloggen zit in de kop hierboven.
                     Box(modifier = Modifier.weight(1f)) {
-                        CustomerHomeScreen(name = name, viewModel = homeViewModel)
+                        CustomerHomeScreen(
+                            name = name,
+                            // Nieuw (K3): lege lijst → "Andere locatie kiezen" opent dezelfde pin-kaart als "Wijzig".
+                            onChooseOtherLocation = mapViewModel::onChooseOnMap,
+                            viewModel = homeViewModel
+                        )
                     }
                 }
             } else {

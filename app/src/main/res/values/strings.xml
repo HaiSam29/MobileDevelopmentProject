@@ -29,7 +29,6 @@
 
     <!-- Startschermen per rol -->
     <string name="customer_home_title">Ontdekken</string>
-    <string name="home_greeting">Hallo %1$s</string>
     <string name="button_my_store">Mijn winkel</string>
     <string name="button_logout">Uitloggen</string>
 
@@ -93,6 +92,20 @@
     <string name="discover_change_location">Wijzig</string>
     <string name="discover_approximate_warning">Je deelt enkel een benaderde locatie. De afstanden kunnen een paar km afwijken.</string>
     <string name="button_allow_precise_location">Precieze locatie toestaan</string>
+
+    <!-- Ontdekken: lijst met pakketten (K3) -->
+    <plurals name="bags_count_sorted">
+        <item quantity="one">%d pakket · gesorteerd op afstand</item>
+        <item quantity="other">%d pakketten · gesorteerd op afstand</item>
+    </plurals>
+    <string name="bag_quantity_left">Nog %1$d over</string>
+    <string name="bag_pickup_today">Vandaag %1$s – %2$s</string>
+    <string name="bag_pickup_date">%1$s %2$s – %3$s</string>
+    <string name="bag_distance">%1$s km</string>
+    <string name="bag_price">€ %1$s</string>
+    <string name="bags_empty_title">Geen pakketten in de buurt</string>
+    <string name="bags_empty_text">Er zijn nu geen beschikbare pakketten. Kijk later nog eens of kies een andere locatie.</string>
+    <string name="button_other_location">Andere locatie kiezen</string>
 
     <!-- Categorieën van een winkel -->
     <string name="category_bakery">Bakker</string>
@@ -164,4 +177,5 @@
     <string name="error_photo_required">Voeg een foto toe.</string>
     <string name="error_photo_failed">De foto kon niet geladen worden. Probeer een andere.</string>
     <string name="error_no_camera">Er is geen camera-app op dit toestel. Kies een foto uit de galerij.</string>
+    <string name="error_bags_load_failed">De pakketten konden niet geladen worden.</string>
 </resources>
