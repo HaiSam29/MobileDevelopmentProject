@@ -9,6 +9,7 @@ import com.example.mobiledevelopmentproject.data.BagRepository
 import com.example.mobiledevelopmentproject.data.location.ChosenLocation
 import com.example.mobiledevelopmentproject.data.location.ChosenLocationRepository
 import com.example.mobiledevelopmentproject.data.model.Bag
+import com.example.mobiledevelopmentproject.data.model.isAvailable
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -109,7 +110,7 @@ class CustomerHomeViewModel(
         val customerPoint = OsmGeoPoint(location.point.latitude, location.point.longitude)
         return bags
             // Minstens 1 over, nog actief, en het ophaalvenster is nog niet voorbij.
-            .filter { it.quantityLeft >= 1 && it.active && it.pickupEnd.toDate().time > now }
+            .filter { it.isAvailable(now) }
             .map { bag ->
                 val bagPoint = OsmGeoPoint(bag.location.latitude, bag.location.longitude)
                 // distanceToAsDouble geeft meter in vogelvlucht.

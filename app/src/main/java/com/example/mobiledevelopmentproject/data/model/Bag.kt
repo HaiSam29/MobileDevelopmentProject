@@ -26,3 +26,10 @@ data class Bag(
     // Extra veld, milliseconden sinds 1970.
     var createdAt: Long = 0
 )
+
+// Beschikbaar voor de klant: minstens 1 over, nog actief en het ophaalvenster is nog niet voorbij.
+// now in milliseconden sinds 1970. Eén regel voor de lijst (Ontdekken) én de kaart,
+// zo tonen ze altijd dezelfde pakketten.
+fun Bag.isAvailable(now: Long): Boolean {
+    return quantityLeft >= 1 && active && pickupEnd.toDate().time > now
+}

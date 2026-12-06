@@ -26,6 +26,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.example.mobiledevelopmentproject.R
 import com.example.mobiledevelopmentproject.ui.discover.DiscoverScreen
+import com.example.mobiledevelopmentproject.ui.discover.DiscoverViewModel
 import com.example.mobiledevelopmentproject.ui.favorites.FavoritesScreen
 import com.example.mobiledevelopmentproject.ui.map.MapScreen
 import com.example.mobiledevelopmentproject.ui.map.MapViewModel
@@ -64,6 +65,10 @@ fun CustomerMainScreen(
     // en verdwijnt hij bij uitloggen samen met het klantscherm.
     val mapViewModel: MapViewModel = viewModel(factory = MapViewModel.Factory)
 
+    // Om dezelfde reden ook één DiscoverViewModel: Ontdekken en Kaart tonen allebei
+    // "Pakketten in de buurt van {gemeente}". Zo wordt de gemeente maar één keer opgezocht.
+    val discoverViewModel: DiscoverViewModel = viewModel(factory = DiscoverViewModel.Factory)
+
     Scaffold(
         bottomBar = { CustomerNavigationBar(tabNavController) },
         // Geen ruimte voor de statusbalk hier: de schermen in de tabs doen dat zelf,
@@ -85,11 +90,16 @@ fun CustomerMainScreen(
                     name = name,
                     mapViewModel = mapViewModel,
                     onLoggedOut = onLoggedOut,
-                    onBagClick = onBagClick
+                    onBagClick = onBagClick,
+                    viewModel = discoverViewModel
                 )
             }
             composable(CustomerTab.MAP.route) {
-                MapScreen(viewModel = mapViewModel)
+                MapScreen(
+                    viewModel = mapViewModel,
+                    discoverViewModel = discoverViewModel,
+                    onBagClick = onBagClick
+                )
             }
             composable(CustomerTab.ORDERS.route) {
                 OrdersScreen()

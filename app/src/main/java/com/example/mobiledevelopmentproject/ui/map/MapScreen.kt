@@ -40,6 +40,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.mobiledevelopmentproject.R
 import com.example.mobiledevelopmentproject.data.model.MapPoint
+import com.example.mobiledevelopmentproject.ui.discover.DiscoverViewModel
 import org.osmdroid.util.GeoPoint
 import org.osmdroid.views.MapView
 
@@ -50,11 +51,20 @@ val LOCATION_PERMISSIONS = arrayOf(
     Manifest.permission.ACCESS_COARSE_LOCATION
 )
 
+// De Kaart-tab: de locatie-flow (MapViewModel) en daarop de winkels met pakketten (StoreMapViewModel).
+// discoverViewModel is dezelfde als die van Ontdekken (gemaakt in CustomerMainScreen):
+// zo tonen we dezelfde gemeente zonder een extra aanvraag naar Nominatim.
 @Composable
 fun MapScreen(
-    viewModel: MapViewModel = viewModel(factory = MapViewModel.Factory)
+    viewModel: MapViewModel,
+    discoverViewModel: DiscoverViewModel,
+    // "Bekijk" of een pakket in de bottom sheet: naar het detailscherm.
+    onBagClick: (bagId: String) -> Unit,
+    storeViewModel: StoreMapViewModel = viewModel(factory = StoreMapViewModel.Factory)
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val discoverState by discoverViewModel.uiState.collectAsStateWithLifecycle()
+    val storeState by storeViewModel.uiState.collectAsStateWithLifecycle()
 
     // Activity Result API: Android toont het dialoogvenster en geeft per permissie terug
     // of ze toegestaan is. Bij "Bij benadering" is enkel COARSE true.
@@ -86,6 +96,10 @@ fun MapScreen(
     // De terugknop van het toestel annuleert de pin-kaart, net als de pijl terug.
     BackHandler(enabled = uiState.mode == LocationMode.PICK_PIN) {
         viewModel.onPickPinBack()
+    }
+    // Staat het kaartje van een winkel open, dan sluit de terugknop eerst dat kaartje.
+    BackHandler(enabled = uiState.mode != LocationMode.PICK_PIN && storeState.selectedStoreId != null) {
+        storeViewModel.onMapTap()
     }
 
     Scaffold(snackbarHost = { SnackbarHost(snackbarHostState) }) { innerPadding ->
@@ -125,6 +139,14 @@ fun MapScreen(
                         // Hooguit één van beide is niet null: de eigen locatie of de gekozen pin.
                         showMyLocation(mapView, uiState.myLocation)
                         showChosenPin(mapView, uiState.chosenPin)
+                        // Winkels: enkel de markers veranderen, de MapView blijft dezelfde.
+                        addMapTapListener(mapView, storeViewModel::onMapTap)
+                        showStoreMarkers(
+                            mapView = mapView,
+                            stores = storeState.stores,
+                            selectedStoreId = storeState.selectedStoreId,
+                            onStoreClick = storeViewModel::onStoreClick
+                        )
                         uiState.centerOn?.let { point ->
                             centerMap(mapView, point, uiState.mapZoom)
                             viewModel.onCentered()
@@ -134,16 +156,67 @@ fun MapScreen(
 
                 // Eigen val, want uiState is een gedelegeerde property ("by") en kan niet smart-cast worden.
                 val locationError = uiState.locationError
+                val selectedStore = storeState.selectedStore
+                val storeError = storeState.error
 
-                if (uiState.mode == LocationMode.LOADING) {
-                    LoadingLocationCard(modifier = Modifier.align(Alignment.TopCenter))
-                } else if (uiState.mode == LocationMode.UNAVAILABLE && locationError != null) {
-                    LocationUnavailableCard(
-                        messageRes = locationError,
-                        onRetryClick = viewModel::onRetryLocation,
-                        onChooseOnMapClick = viewModel::onChooseOnMap,
-                        modifier = Modifier.align(Alignment.TopCenter)
-                    )
+                // Alles bovenaan onder elkaar: kop, meldingen en het kaartje van de gekozen winkel.
+                Column(
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .fillMaxWidth()
+                        .padding(top = 8.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    if (discoverState.hasLocation) {
+                        MapHeaderCard(state = discoverState, storeCount = storeState.stores.size)
+                    }
+
+                    if (uiState.mode == LocationMode.LOADING) {
+                        LoadingLocationCard()
+                    } else if (uiState.mode == LocationMode.UNAVAILABLE && locationError != null) {
+                        LocationUnavailableCard(
+                            messageRes = locationError,
+                            onRetryClick = viewModel::onRetryLocation,
+                            onChooseOnMapClick = viewModel::onChooseOnMap
+                        )
+                    }
+
+                    if (storeState.isOffline) {
+                        MapMessageCard(text = stringResource(R.string.map_offline), isError = true)
+                    }
+
+                    if (discoverState.hasLocation) {
+                        when {
+                            storeError != null -> MapMessageCard(
+                                text = stringResource(storeError),
+                                isError = true,
+                                actionText = stringResource(R.string.button_retry),
+                                onActionClick = storeViewModel::onRetry
+                            )
+                            storeState.isLoading -> MapMessageCard(
+                                text = stringResource(R.string.map_stores_loading),
+                                showSpinner = true
+                            )
+                            storeState.stores.isEmpty() -> MapMessageCard(
+                                text = stringResource(R.string.map_no_stores)
+                            )
+                        }
+                    }
+
+                    if (selectedStore != null) {
+                        SelectedStoreCard(
+                            store = selectedStore,
+                            onViewClick = {
+                                // Eén pakket: meteen naar het detail. Meer: eerst de lijst in de sheet.
+                                val onlyBag = selectedStore.bags.singleOrNull()
+                                if (onlyBag != null) {
+                                    onBagClick(onlyBag.bagId)
+                                } else {
+                                    storeViewModel.onShowBags()
+                                }
+                            }
+                        )
+                    }
                 }
 
                 // Zelf een plek kiezen, ook met toestemming. Opent de pin-kaart.
@@ -175,6 +248,20 @@ fun MapScreen(
                 }
             }
         }
+    }
+
+    // De pakketten van de gekozen winkel, als die er meer dan één heeft.
+    // Open of dicht staat in de ViewModel, dus de sheet overleeft een rotatie.
+    val sheetStore = storeState.selectedStore
+    if (storeState.isSheetOpen && sheetStore != null && uiState.mode != LocationMode.PICK_PIN) {
+        StoreBagsSheet(
+            store = sheetStore,
+            onDismiss = storeViewModel::onSheetClosed,
+            onBagClick = { bagId ->
+                storeViewModel.onSheetClosed()
+                onBagClick(bagId)
+            }
+        )
     }
 }
 

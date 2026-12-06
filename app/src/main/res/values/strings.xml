@@ -110,6 +110,22 @@
     <string name="bags_empty_text">Er zijn nu geen beschikbare pakketten. Kijk later nog eens of kies een andere locatie.</string>
     <string name="button_other_location">Andere locatie kiezen</string>
 
+    <!-- Kaart met winkels (K4) -->
+    <plurals name="map_store_count">
+        <item quantity="one">%d winkel</item>
+        <item quantity="other">%d winkels</item>
+    </plurals>
+    <plurals name="map_store_bags">
+        <item quantity="one">%d pakket</item>
+        <item quantity="other">%d pakketten</item>
+    </plurals>
+    <string name="map_store_summary">%1$s · %2$s km</string>
+    <string name="button_view">Bekijk</string>
+    <string name="map_sheet_title">Pakketten bij %1$s</string>
+    <string name="map_no_stores">Geen winkels met beschikbare pakketten in de buurt. Kijk later nog eens of kies een andere locatie.</string>
+    <string name="map_offline">Geen internet. De winkels op de kaart kunnen verouderd zijn.</string>
+    <string name="map_stores_loading">Winkels laden…</string>
+
     <!-- Pakketdetail (K7) -->
     <string name="bag_detail_store_category">%1$s · %2$s</string>
     <string name="bag_detail_pickup_today">Ophalen vandaag</string>
