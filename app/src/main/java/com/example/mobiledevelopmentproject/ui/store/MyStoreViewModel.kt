@@ -8,6 +8,7 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.mobiledevelopmentproject.R
 import com.example.mobiledevelopmentproject.data.AuthRepository
+import com.example.mobiledevelopmentproject.data.BagRepository
 import com.example.mobiledevelopmentproject.data.GeocodingException
 import com.example.mobiledevelopmentproject.data.GeocodingRepository
 import com.example.mobiledevelopmentproject.data.NetworkChecker
@@ -80,6 +81,7 @@ class MyStoreViewModel(
     private val geocodingRepository: GeocodingRepository,
     private val networkChecker: NetworkChecker,
     private val storeRepository: StoreRepository = StoreRepository(),
+    private val bagRepository: BagRepository = BagRepository(),
     private val authRepository: AuthRepository = AuthRepository()
 ) : ViewModel() {
 
@@ -89,6 +91,10 @@ class MyStoreViewModel(
     // De lopende opzoeking (pin -> adres of adres -> pin). Bij een nieuwe stoppen we de vorige,
     // anders kan een oud antwoord later binnenkomen en de pin of het adres overschrijven.
     private var lookupJob: Job? = null
+
+    // De winkel zoals ze nu in Firestore staat (na laden of opslaan).
+    // Zo zien we bij opslaan of de naam of de locatie echt veranderd is.
+    private var savedStore: Store? = null
 
     // init loopt één keer: na een rotatie bestaat deze ViewModel nog,
     // dus de winkel wordt niet opnieuw geladen en de ingevulde velden blijven staan.
@@ -111,6 +117,7 @@ class MyStoreViewModel(
             try {
                 // Het document-id van een winkel is de uid van de eigenaar.
                 val store = storeRepository.getStore(uid)
+                savedStore = store
                 _uiState.update { state ->
                     if (store == null) state.copy(isLoadingStore = false) else state.withStore(store)
                 }
@@ -295,8 +302,17 @@ class MyStoreViewModel(
 
         viewModelScope.launch {
             try {
-                // Maakt de winkel aan, of overschrijft de bestaande (zelfde document-id).
-                storeRepository.saveStore(store)
+                // De pakketten bewaren een kopie van de naam en de locatie van de winkel.
+                // Enkel als die veranderd is, werken we ook de pakketten bij.
+                val bagsToUpdate = if (nameOrLocationChanged(store)) {
+                    bagRepository.getBagRefsForStore(uid)
+                } else {
+                    emptyList()
+                }
+                // Maakt de winkel aan, of overschrijft de bestaande (zelfde document-id),
+                // samen met de pakketten in één batch.
+                storeRepository.saveStore(store, bagsToUpdate)
+                savedStore = store
                 // Een oude fout bij het opzoeken van het adres is niet meer van toepassing.
                 _uiState.update {
                     it.copy(isSaving = false, isSaved = true, addressLookupError = null, addressSearchError = null)
@@ -305,6 +321,13 @@ class MyStoreViewModel(
                 _uiState.update { it.copy(isSaving = false, saveError = e.toErrorMessage()) }
             }
         }
+    }
+
+    // Een nieuwe winkel heeft nog geen pakketten, de query geeft dan een lege lijst.
+    // Is de winkel niet geladen (savedStore null), dan weten we niet wat er stond: dan ook bijwerken.
+    private fun nameOrLocationChanged(store: Store): Boolean {
+        val old = savedStore ?: return true
+        return old.name != store.name || old.location != store.location
     }
 
     companion object {

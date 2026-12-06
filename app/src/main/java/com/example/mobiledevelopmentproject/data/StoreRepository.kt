@@ -2,6 +2,7 @@ package com.example.mobiledevelopmentproject.data
 
 import com.example.mobiledevelopmentproject.data.model.Store
 import com.google.firebase.FirebaseNetworkException
+import com.google.firebase.firestore.DocumentReference
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.snapshots
 import kotlinx.coroutines.flow.Flow
@@ -22,10 +23,20 @@ class StoreRepository(
     private val stores = firestore.collection(STORES_COLLECTION)
 
     // Maakt de winkel aan of overschrijft ze.
-    suspend fun saveStore(store: Store) {
-        // Zonder internet blijft set().await() wachten, zie AuthRepository.
+    // bagsToUpdate: pakketten van deze winkel die een kopie van de naam en de locatie hebben
+    // (storeName en location). Die worden mee bijgewerkt, anders kloppen afstand en kaart niet meer.
+    // Eén WriteBatch: de winkel en alle pakketten slagen samen of mislukken samen.
+    suspend fun saveStore(store: Store, bagsToUpdate: List<DocumentReference> = emptyList()) {
+        val batch = firestore.batch()
+        batch.set(stores.document(store.ownerId), store)
+        for (bag in bagsToUpdate) {
+            // update() wijzigt enkel deze twee velden, de rest van het pakket blijft zoals het is.
+            batch.update(bag, "storeName", store.name, "location", store.location)
+        }
+
+        // Zonder internet blijft commit().await() wachten, zie AuthRepository.
         val saved = withTimeoutOrNull(SAVE_TIMEOUT_MS) {
-            stores.document(store.ownerId).set(store).await()
+            batch.commit().await()
             true
         }
 

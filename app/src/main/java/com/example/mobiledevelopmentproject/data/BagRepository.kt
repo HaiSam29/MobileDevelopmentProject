@@ -2,6 +2,7 @@ package com.example.mobiledevelopmentproject.data
 
 import com.example.mobiledevelopmentproject.data.model.Bag
 import com.google.firebase.FirebaseNetworkException
+import com.google.firebase.firestore.DocumentReference
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.snapshots
 import kotlinx.coroutines.flow.Flow
@@ -55,6 +56,12 @@ class BagRepository(
             .map { snapshot ->
                 snapshot.toObjects(Bag::class.java).sortedByDescending { it.createdAt }
             }
+    }
+
+    // Verwijzingen naar alle pakketten van één winkel, om ze samen met de winkel bij te werken
+    // (zie StoreRepository.saveStore). Enkel de verwijzingen: de inhoud is niet nodig.
+    suspend fun getBagRefsForStore(storeId: String): List<DocumentReference> {
+        return bags.whereEqualTo("storeId", storeId).get().await().documents.map { it.reference }
     }
 
     // Eén pakket, zodat "Nog 3 over" op het detailscherm meteen bijwerkt.
