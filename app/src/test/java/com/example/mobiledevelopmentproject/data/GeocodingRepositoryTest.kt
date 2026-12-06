@@ -5,6 +5,8 @@ import com.example.mobiledevelopmentproject.data.local.CachedAddressDao
 import com.example.mobiledevelopmentproject.data.remote.NominatimAddress
 import com.example.mobiledevelopmentproject.data.remote.NominatimApi
 import com.example.mobiledevelopmentproject.data.remote.NominatimResponse
+import com.example.mobiledevelopmentproject.data.remote.NominatimSearchResult
+import com.example.mobiledevelopmentproject.data.model.MapPoint
 import com.example.mobiledevelopmentproject.data.remote.RateLimiter
 import com.example.mobiledevelopmentproject.data.remote.ZOOM_CITY
 import com.example.mobiledevelopmentproject.data.remote.ZOOM_STREET
@@ -54,6 +56,22 @@ private class FakeNominatimApi : NominatimApi {
         calls++
         delay(delayMs)
         return answer()
+    }
+
+    var searchCalls = 0
+    var lastQuery: String? = null
+    var searchAnswer: () -> List<NominatimSearchResult> = { listOf(NominatimSearchResult("51.2108", "4.4250")) }
+
+    override suspend fun search(
+        query: String,
+        format: String,
+        limit: Int,
+        countryCodes: String,
+        language: String
+    ): List<NominatimSearchResult> {
+        searchCalls++
+        lastQuery = query
+        return searchAnswer()
     }
 }
 
@@ -242,5 +260,54 @@ class GeocodingRepositoryTest {
 
         assertEquals(GeocodingException.Reason.NOT_FOUND, reason)
         assertTrue(dao.rows.isEmpty())
+    }
+
+    // --- Adres zoeken (tekst -> pin) ---
+
+    @Test
+    fun searchQueryCombinesTheThreeFields() {
+        assertEquals("Borzestraat 31, 2000 Antwerpen", searchQuery(" Borzestraat 31 ", "2000", "Antwerpen "))
+    }
+
+    @Test
+    fun searchAddressGivesThePoint() = runTest {
+        val point = newRepository().searchAddress("Borzestraat 31", "2000", "Antwerpen")
+
+        assertEquals(MapPoint(51.2108, 4.4250), point)
+        assertEquals("Borzestraat 31, 2000 Antwerpen", api.lastQuery)
+        assertEquals(1, api.searchCalls)
+        // Zoeken mag de cache van reverse geocoding niet vullen.
+        assertTrue(dao.rows.isEmpty())
+    }
+
+    @Test
+    fun searchWithoutResultGivesNotFound() = runTest {
+        val repository = newRepository()
+        api.searchAnswer = { emptyList() }
+
+        val reason = failureReason { repository.searchAddress("Bestaatniet 999", "9999", "Nergens") }
+
+        assertEquals(GeocodingException.Reason.NOT_FOUND, reason)
+    }
+
+    @Test
+    fun searchWithoutInternetGivesNoInternet() = runTest {
+        val repository = newRepository()
+        api.searchAnswer = { throw IOException("geen verbinding") }
+
+        val reason = failureReason { repository.searchAddress("Borzestraat 31", "2000", "Antwerpen") }
+
+        assertEquals(GeocodingException.Reason.NO_INTERNET, reason)
+    }
+
+    @Test
+    fun searchWaitsForTheSameRateLimiter() = runTest {
+        val repository = newRepository()
+        repository.getCity(51.2194, 4.4025)
+        val before = currentTime
+
+        repository.searchAddress("Borzestraat 31", "2000", "Antwerpen")
+
+        assertTrue(currentTime - before >= 1_000)
     }
 }

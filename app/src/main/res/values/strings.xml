@@ -61,6 +61,9 @@
     <string name="map_pin_hint">Tik op de kaart of versleep de pin</string>
     <string name="address_looking_up">Adres opzoeken…</string>
     <string name="address_auto_filled">Adres automatisch ingevuld, je kan het nog aanpassen</string>
+    <string name="button_show_on_map">Toon op kaart</string>
+    <string name="address_searching">Adres zoeken op de kaart…</string>
+    <string name="address_pin_placed">Pin op de kaart gezet bij dit adres</string>
     <string name="label_street">Straat en huisnummer</string>
     <string name="hint_street">Bv. Bruul 42</string>
     <string name="label_postcode">Postcode</string>
@@ -161,6 +164,7 @@
     <string name="error_city_required">Vul de gemeente in.</string>
     <string name="error_address_lookup_failed">Adres opzoeken is mislukt. Probeer het later opnieuw.</string>
     <string name="error_address_not_found">Geen adres gevonden op deze plek.</string>
+    <string name="error_address_search_not_found">Dit adres werd niet gevonden. Controleer straat, postcode en gemeente, of zet de pin zelf op de kaart.</string>
     <string name="error_city_lookup_failed">De gemeente opzoeken is mislukt.</string>
     <string name="error_city_not_found">Geen gemeente gevonden op deze plek.</string>
     <string name="error_location_off">Locatie staat uit op je toestel. Zet ze aan in de instellingen of kies zelf een plek op de kaart.</string>

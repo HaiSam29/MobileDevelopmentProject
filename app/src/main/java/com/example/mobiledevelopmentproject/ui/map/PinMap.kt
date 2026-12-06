@@ -3,6 +3,7 @@ package com.example.mobiledevelopmentproject.ui.map
 import android.annotation.SuppressLint
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import com.example.mobiledevelopmentproject.data.model.MapPoint
@@ -21,6 +22,8 @@ private const val PIN_MARKER_ID = "pin"
 // nooit tijdens het slepen of het verschuiven van de kaart. Zo vraagt de ViewModel
 // niet bij elke beweging een adres op.
 // De pin zelf staat in de ViewModel: deze composable tekent enkel wat in pin staat.
+// recenterRequest: verandert dit getal, dan schuift de kaart naar de pin
+// (bv. nadat de ViewModel de pin op een getypt adres gezet heeft).
 @Composable
 fun PinMap(
     pin: MapPoint?,
@@ -28,10 +31,15 @@ fun PinMap(
     zoom: Double,
     onPinPlaced: (MapPoint) -> Unit,
     modifier: Modifier = Modifier,
-    onPositionChange: (latitude: Double, longitude: Double, zoom: Double) -> Unit = { _, _, _ -> }
+    onPositionChange: (latitude: Double, longitude: Double, zoom: Double) -> Unit = { _, _, _ -> },
+    recenterRequest: Int = 0
 ) {
     // De overlays blijven bestaan over recomposities heen en moeten toch de laatste callback gebruiken.
     val currentOnPinPlaced by rememberUpdatedState(onPinPlaced)
+    // Welke recenterRequest al uitgevoerd is. Start op de huidige waarde: een nieuwe kaart
+    // (bv. na een rotatie) start al op center en hoeft dus niet nog eens te schuiven.
+    // Een gewone holder en geen mutableStateOf: het scherm hoeft niet te hertekenen als dit verandert.
+    val recenter = remember { RecenterTracker(handled = recenterRequest) }
 
     OsmMap(
         latitude = center.latitude,
@@ -47,9 +55,15 @@ fun PinMap(
                 keepTouchesInMap(mapView)
             }
             showPin(mapView, pin) { currentOnPinPlaced(it) }
+            if (recenterRequest != recenter.handled) {
+                recenter.handled = recenterRequest
+                pin?.let { mapView.controller.animateTo(GeoPoint(it.latitude, it.longitude)) }
+            }
         }
     )
 }
+
+private class RecenterTracker(var handled: Int)
 
 // Een tik op de kaart zet de pin op die plek.
 private fun addTapListener(mapView: MapView, onTap: (MapPoint) -> Unit) {

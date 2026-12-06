@@ -23,4 +23,16 @@ interface NominatimApi {
         // Namen in het Nederlands, bv. "Brussel" in plaats van "Bruxelles".
         @Query("accept-language") language: String = "nl"
     ): NominatimResponse
+
+    // Het omgekeerde: tekst -> coördinaten, voor de knop "Toon op kaart" in "Mijn winkel".
+    // limit=1: we hebben enkel het beste resultaat nodig. countrycodes=be: enkel in België zoeken.
+    // Geeft een lege lijst als er niets gevonden is.
+    @GET("search")
+    suspend fun search(
+        @Query("q") query: String,
+        @Query("format") format: String = "json",
+        @Query("limit") limit: Int = 1,
+        @Query("countrycodes") countryCodes: String = "be",
+        @Query("accept-language") language: String = "nl"
+    ): List<NominatimSearchResult>
 }

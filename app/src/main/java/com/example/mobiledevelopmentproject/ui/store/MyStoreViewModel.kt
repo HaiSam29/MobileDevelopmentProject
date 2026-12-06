@@ -40,12 +40,19 @@ data class MyStoreUiState(
     val pin: MapPoint? = null,
     val mapCenter: MapPoint = MapPoint.ANTWERP,
     val mapZoom: Double = STORE_ZOOM,
+    // Verhoogt telkens een getypt adres gevonden is. De kaart centreert dan op de pin.
+    // Een teller en geen true/false: zo werkt ook twee keer na elkaar hetzelfde adres zoeken.
+    val recenterRequest: Int = 0,
     // Laden, adres opzoeken en opslaan
     val isLoadingStore: Boolean = true,
     val isLookingUpAddress: Boolean = false,
+    // "Toon op kaart": het getypte adres wordt opgezocht.
+    val isSearchingAddress: Boolean = false,
     val isSaving: Boolean = false,
     // true als het adres net automatisch ingevuld is, het scherm toont dan een hint.
     val addressAutoFilled: Boolean = false,
+    // true als de pin net op het getypte adres gezet is, het scherm toont dan een hint.
+    val pinFromAddress: Boolean = false,
     // Foutmeldingen bij een veld
     @StringRes val nameError: Int? = null,
     @StringRes val categoryError: Int? = null,
@@ -56,10 +63,18 @@ data class MyStoreUiState(
     // Algemene foutmeldingen
     @StringRes val loadError: Int? = null,
     @StringRes val addressLookupError: Int? = null,
+    // Fout bij "Toon op kaart", getoond bij de adresvelden.
+    @StringRes val addressSearchError: Int? = null,
     @StringRes val saveError: Int? = null,
     // true na een geslaagde opslag, het scherm toont dan één keer een melding.
     val isSaved: Boolean = false
-)
+) {
+    // "Toon op kaart" kan pas als alle drie de adresvelden ingevuld zijn (net als bij opslaan)
+    // en er geen andere opzoeking bezig is.
+    val canSearchAddress: Boolean
+        get() = street.isNotBlank() && postcode.isNotBlank() && city.isNotBlank() &&
+            !isSearchingAddress && !isLookingUpAddress
+}
 
 class MyStoreViewModel(
     private val geocodingRepository: GeocodingRepository,
@@ -71,8 +86,8 @@ class MyStoreViewModel(
     private val _uiState = MutableStateFlow(MyStoreUiState())
     val uiState: StateFlow<MyStoreUiState> = _uiState.asStateFlow()
 
-    // De lopende adresopzoeking. Bij een nieuwe pin stoppen we de vorige,
-    // anders kan een oud antwoord later binnenkomen en het nieuwe adres overschrijven.
+    // De lopende opzoeking (pin -> adres of adres -> pin). Bij een nieuwe stoppen we de vorige,
+    // anders kan een oud antwoord later binnenkomen en de pin of het adres overschrijven.
     private var lookupJob: Job? = null
 
     // init loopt één keer: na een rotatie bestaat deze ViewModel nog,
@@ -115,15 +130,15 @@ class MyStoreViewModel(
 
     // Typt de handelaar zelf een adres, dan is een eerdere fout bij het opzoeken niet meer van toepassing.
     fun onStreetChange(street: String) {
-        _uiState.update { it.copy(street = street, streetError = null, saveError = null, addressLookupError = null) }
+        _uiState.update { it.copy(street = street, streetError = null, saveError = null, addressLookupError = null, addressSearchError = null, pinFromAddress = false) }
     }
 
     fun onPostcodeChange(postcode: String) {
-        _uiState.update { it.copy(postcode = postcode, postcodeError = null, saveError = null, addressLookupError = null) }
+        _uiState.update { it.copy(postcode = postcode, postcodeError = null, saveError = null, addressLookupError = null, addressSearchError = null, pinFromAddress = false) }
     }
 
     fun onCityChange(city: String) {
-        _uiState.update { it.copy(city = city, cityError = null, saveError = null, addressLookupError = null) }
+        _uiState.update { it.copy(city = city, cityError = null, saveError = null, addressLookupError = null, addressSearchError = null, pinFromAddress = false) }
     }
 
     // Opgeroepen na een tik op de kaart of als de pin losgelaten wordt, nooit tijdens het slepen.
@@ -137,7 +152,11 @@ class MyStoreViewModel(
                 saveError = null,
                 isLookingUpAddress = true,
                 addressAutoFilled = false,
-                addressLookupError = null
+                addressLookupError = null,
+                // Stopt hieronder ook een lopende "Toon op kaart".
+                isSearchingAddress = false,
+                pinFromAddress = false,
+                addressSearchError = null
             )
         }
 
@@ -176,6 +195,56 @@ class MyStoreViewModel(
         }
     }
 
+    // Knop "Toon op kaart" of Klaar in het veld gemeente: zoekt het getypte adres op
+    // en zet de pin daar. Omgekeerd aan onPinPlaced.
+    // Belangrijk: we roepen onPinPlaced hier NIET op. Er volgt dus geen reverse-opzoeking,
+    // en de tekst die de handelaar typte blijft staan zoals hij is.
+    fun onShowOnMapClick() {
+        val state = _uiState.value
+        // Ook Klaar op het toetsenbord komt hier binnen, daarom hier nog eens controleren.
+        if (state.isSearchingAddress || state.isLookingUpAddress) return
+        if (!state.canSearchAddress) {
+            // Een veld is leeg: toon bij dat veld welke info ontbreekt, zoals bij opslaan.
+            _uiState.update { it.validateAddress() }
+            return
+        }
+
+        _uiState.update {
+            it.copy(
+                isSearchingAddress = true,
+                addressSearchError = null,
+                addressLookupError = null,
+                addressAutoFilled = false,
+                pinFromAddress = false,
+                saveError = null
+            )
+        }
+
+        lookupJob?.cancel()
+        lookupJob = viewModelScope.launch {
+            try {
+                val point = geocodingRepository.searchAddress(state.street, state.postcode, state.city)
+                // Enkel de pin en de kaart veranderen, de adresvelden niet.
+                // mapCenter mee aanpassen: na een rotatie start de nieuwe kaart dan meteen op de pin.
+                _uiState.update {
+                    it.copy(
+                        pin = point,
+                        mapCenter = point,
+                        recenterRequest = it.recenterRequest + 1,
+                        locationError = null,
+                        isSearchingAddress = false,
+                        pinFromAddress = true
+                    )
+                }
+            } catch (e: GeocodingException) {
+                // De pin blijft waar hij stond, de handelaar kan het adres aanpassen of zelf een pin zetten.
+                _uiState.update {
+                    it.copy(isSearchingAddress = false, addressSearchError = e.toSearchErrorMessage())
+                }
+            }
+        }
+    }
+
     // De kaart meldt waar ze naar kijkt wanneer het scherm pauzeert (bv. bij een rotatie).
     fun onMapPositionChange(latitude: Double, longitude: Double, zoom: Double) {
         _uiState.update { it.copy(mapCenter = MapPoint(latitude, longitude), mapZoom = zoom) }
@@ -189,7 +258,7 @@ class MyStoreViewModel(
     fun save() {
         val state = _uiState.value
         // Tijdens het opzoeken nog niet opslaan, anders bewaren we het oude adres bij de nieuwe pin.
-        if (state.isLoadingStore || state.isLookingUpAddress || state.isSaving) return
+        if (state.isLoadingStore || state.isLookingUpAddress || state.isSearchingAddress || state.isSaving) return
 
         val validated = state.validate()
         if (validated.hasFieldErrors()) {
@@ -229,7 +298,9 @@ class MyStoreViewModel(
                 // Maakt de winkel aan, of overschrijft de bestaande (zelfde document-id).
                 storeRepository.saveStore(store)
                 // Een oude fout bij het opzoeken van het adres is niet meer van toepassing.
-                _uiState.update { it.copy(isSaving = false, isSaved = true, addressLookupError = null) }
+                _uiState.update {
+                    it.copy(isSaving = false, isSaved = true, addressLookupError = null, addressSearchError = null)
+                }
             } catch (e: FirebaseException) {
                 _uiState.update { it.copy(isSaving = false, saveError = e.toErrorMessage()) }
             }
@@ -257,6 +328,13 @@ private fun GeocodingException.toErrorMessage(): Int = when (reason) {
     GeocodingException.Reason.SERVER_ERROR -> R.string.error_address_lookup_failed
 }
 
+// Zelfde meldingen, maar "niet gevonden" gaat hier over een getypt adres en niet over een plek op de kaart.
+@StringRes
+private fun GeocodingException.toSearchErrorMessage(): Int = when (reason) {
+    GeocodingException.Reason.NOT_FOUND -> R.string.error_address_search_not_found
+    else -> toErrorMessage()
+}
+
 // Vult het formulier met een winkel uit Firestore en zet de kaart op de pin.
 private fun MyStoreUiState.withStore(store: Store): MyStoreUiState {
     val pin = MapPoint(store.location.latitude, store.location.longitude)
@@ -277,6 +355,13 @@ private fun MyStoreUiState.validate(): MyStoreUiState = copy(
     nameError = if (name.isBlank()) R.string.error_store_name_required else null,
     categoryError = if (category == null) R.string.error_category_required else null,
     locationError = if (pin == null) R.string.error_location_required else null,
+    streetError = if (street.isBlank()) R.string.error_street_required else null,
+    postcodeError = if (postcode.isBlank()) R.string.error_postcode_required else null,
+    cityError = if (city.isBlank()) R.string.error_city_required else null
+)
+
+// Enkel de drie adresvelden controleren, voor "Toon op kaart".
+private fun MyStoreUiState.validateAddress(): MyStoreUiState = copy(
     streetError = if (street.isBlank()) R.string.error_street_required else null,
     postcodeError = if (postcode.isBlank()) R.string.error_postcode_required else null,
     cityError = if (city.isBlank()) R.string.error_city_required else null

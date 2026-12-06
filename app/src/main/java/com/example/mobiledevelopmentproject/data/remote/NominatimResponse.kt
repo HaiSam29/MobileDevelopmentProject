@@ -21,3 +21,9 @@ data class NominatimAddress(
     val town: String?,
     val village: String?
 )
+
+// Eén resultaat van /search. Nominatim geeft lat en lon als tekst, bv. "51.2194".
+data class NominatimSearchResult(
+    val lat: String?,
+    val lon: String?
+)

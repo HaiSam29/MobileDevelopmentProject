@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -19,6 +20,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
@@ -31,6 +33,7 @@ import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -240,10 +243,28 @@ private fun MyStoreForm(
                     keyboardOptions = KeyboardOptions(
                         capitalization = KeyboardCapitalization.Words,
                         imeAction = ImeAction.Done
+                    ),
+                    // Klaar in het laatste adresveld doet hetzelfde als de knop "Toon op kaart".
+                    keyboardActions = KeyboardActions(
+                        onDone = {
+                            focusManager.clearFocus()
+                            viewModel.onShowOnMapClick()
+                        }
                     )
                 )
             }
         }
+        Spacer(modifier = Modifier.height(12.dp))
+
+        ShowOnMapButton(
+            enabled = uiState.canSearchAddress,
+            isLoading = uiState.isSearchingAddress,
+            onClick = {
+                focusManager.clearFocus()
+                viewModel.onShowOnMapClick()
+            }
+        )
+        AddressSearchStatus(uiState = uiState)
         Spacer(modifier = Modifier.height(24.dp))
 
         if (uiState.saveError != null) {
@@ -251,10 +272,10 @@ private fun MyStoreForm(
             Spacer(modifier = Modifier.height(12.dp))
         }
 
-        // Ook tijdens het opzoeken van het adres bezig: dan wacht de ViewModel met opslaan.
+        // Ook tijdens het opzoeken van het adres of de pin bezig: dan wacht de ViewModel met opslaan.
         LoadingButton(
             text = stringResource(R.string.button_save),
-            isLoading = uiState.isSaving || uiState.isLookingUpAddress,
+            isLoading = uiState.isSaving || uiState.isLookingUpAddress || uiState.isSearchingAddress,
             onClick = {
                 focusManager.clearFocus()
                 viewModel.save()
@@ -348,6 +369,7 @@ private fun LocationMap(uiState: MyStoreUiState, viewModel: MyStoreViewModel) {
             zoom = uiState.mapZoom,
             onPinPlaced = viewModel::onPinPlaced,
             onPositionChange = viewModel::onMapPositionChange,
+            recenterRequest = uiState.recenterRequest,
             modifier = Modifier.fillMaxSize()
         )
         Text(
@@ -390,6 +412,62 @@ private fun AddressStatus(uiState: MyStoreUiState) {
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.primary
             )
+        }
+    }
+}
+
+// Zoekt het getypte adres op en zet de pin daar. Tijdens het zoeken een spinner in de knop.
+// Uitgeschakeld zolang straat, postcode of gemeente leeg is.
+@Composable
+private fun ShowOnMapButton(enabled: Boolean, isLoading: Boolean, onClick: () -> Unit) {
+    OutlinedButton(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp),
+        shape = RoundedCornerShape(16.dp)
+    ) {
+        if (isLoading) {
+            CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(text = stringResource(R.string.address_searching))
+        } else {
+            Icon(
+                painter = painterResource(R.drawable.ic_location_pin),
+                contentDescription = null,
+                modifier = Modifier.size(18.dp)
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(text = stringResource(R.string.button_show_on_map), fontWeight = FontWeight.SemiBold)
+        }
+    }
+}
+
+// Onder de knop "Toon op kaart": een fout, of de bevestiging dat de pin verplaatst is.
+@Composable
+private fun AddressSearchStatus(uiState: MyStoreUiState) {
+    when {
+        uiState.addressSearchError != null -> {
+            Spacer(modifier = Modifier.height(8.dp))
+            ErrorMessage(messageRes = uiState.addressSearchError)
+        }
+        uiState.pinFromAddress -> {
+            Spacer(modifier = Modifier.height(8.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_check),
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = stringResource(R.string.address_pin_placed),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
         }
     }
 }
