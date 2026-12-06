@@ -13,6 +13,8 @@ import com.example.mobiledevelopmentproject.data.GeocodingException
 import com.example.mobiledevelopmentproject.data.GeocodingRepository
 import com.example.mobiledevelopmentproject.data.NetworkChecker
 import com.example.mobiledevelopmentproject.data.StoreRepository
+import com.example.mobiledevelopmentproject.data.cleanStreet
+import com.example.mobiledevelopmentproject.data.isValidBelgianPostcode
 import com.example.mobiledevelopmentproject.data.local.AppDatabase
 import com.example.mobiledevelopmentproject.data.model.MapPoint
 import com.example.mobiledevelopmentproject.data.model.Store
@@ -207,12 +209,15 @@ class MyStoreViewModel(
     // Belangrijk: we roepen onPinPlaced hier NIET op. Er volgt dus geen reverse-opzoeking,
     // en de tekst die de handelaar typte blijft staan zoals hij is.
     fun onShowOnMapClick() {
-        val state = _uiState.value
         // Ook Klaar op het toetsenbord komt hier binnen, daarom hier nog eens controleren.
-        if (state.isSearchingAddress || state.isLookingUpAddress) return
-        if (!state.canSearchAddress) {
-            // Een veld is leeg: toon bij dat veld welke info ontbreekt, zoals bij opslaan.
-            _uiState.update { it.validateAddress() }
+        if (_uiState.value.isSearchingAddress || _uiState.value.isLookingUpAddress) return
+
+        // Eerst voorloopnullen uit het huisnummer halen, zodat "039" als "39" gezocht en getoond wordt.
+        _uiState.update { it.copy(street = cleanStreet(it.street)) }
+        val checked = _uiState.value.validateAddress()
+        if (checked.hasAddressErrors()) {
+            // Een veld is leeg of de postcode klopt niet: toon de fout bij dat veld en zoek niet.
+            _uiState.value = checked
             return
         }
 
@@ -227,6 +232,7 @@ class MyStoreViewModel(
             )
         }
 
+        val state = _uiState.value
         lookupJob?.cancel()
         lookupJob = viewModelScope.launch {
             try {
@@ -263,9 +269,13 @@ class MyStoreViewModel(
     }
 
     fun save() {
-        val state = _uiState.value
+        val current = _uiState.value
         // Tijdens het opzoeken nog niet opslaan, anders bewaren we het oude adres bij de nieuwe pin.
-        if (state.isLoadingStore || state.isLookingUpAddress || state.isSearchingAddress || state.isSaving) return
+        if (current.isLoadingStore || current.isLookingUpAddress || current.isSearchingAddress || current.isSaving) return
+
+        // Voorloopnullen uit het huisnummer halen, de handelaar ziet de schoongemaakte waarde in het veld.
+        _uiState.update { it.copy(street = cleanStreet(it.street)) }
+        val state = _uiState.value
 
         val validated = state.validate()
         if (validated.hasFieldErrors()) {
@@ -373,22 +383,27 @@ private fun MyStoreUiState.withStore(store: Store): MyStoreUiState {
     )
 }
 
-// Zet een foutmelding bij elk verplicht veld dat leeg is.
-private fun MyStoreUiState.validate(): MyStoreUiState = copy(
+// Zet een foutmelding bij elk verplicht veld dat leeg of ongeldig is.
+private fun MyStoreUiState.validate(): MyStoreUiState = validateAddress().copy(
     nameError = if (name.isBlank()) R.string.error_store_name_required else null,
     categoryError = if (category == null) R.string.error_category_required else null,
-    locationError = if (pin == null) R.string.error_location_required else null,
+    locationError = if (pin == null) R.string.error_location_required else null
+)
+
+// Enkel de drie adresvelden controleren, voor "Toon op kaart" (en als deel van validate).
+private fun MyStoreUiState.validateAddress(): MyStoreUiState = copy(
     streetError = if (street.isBlank()) R.string.error_street_required else null,
-    postcodeError = if (postcode.isBlank()) R.string.error_postcode_required else null,
+    postcodeError = when {
+        postcode.isBlank() -> R.string.error_postcode_required
+        !isValidBelgianPostcode(postcode) -> R.string.error_postcode_invalid
+        else -> null
+    },
     cityError = if (city.isBlank()) R.string.error_city_required else null
 )
 
-// Enkel de drie adresvelden controleren, voor "Toon op kaart".
-private fun MyStoreUiState.validateAddress(): MyStoreUiState = copy(
-    streetError = if (street.isBlank()) R.string.error_street_required else null,
-    postcodeError = if (postcode.isBlank()) R.string.error_postcode_required else null,
-    cityError = if (city.isBlank()) R.string.error_city_required else null
-)
+private fun MyStoreUiState.hasAddressErrors(): Boolean {
+    return listOf(streetError, postcodeError, cityError).any { it != null }
+}
 
 private fun MyStoreUiState.hasFieldErrors(): Boolean {
     return listOf(nameError, categoryError, locationError, streetError, postcodeError, cityError)
