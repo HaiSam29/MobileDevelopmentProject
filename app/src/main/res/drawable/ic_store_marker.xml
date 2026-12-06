@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Winkelmarker op de kaart: groene cirkel met witte rand en een wit winkelicoon (zoals ic_store). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="40dp"
+    android:height="40dp"
+    android:viewportWidth="40"
+    android:viewportHeight="40">
+    <!-- Witte rand -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M20,20m-20,0a20,20 0,1 1,40 0a20,20 0,1 1,-40 0" />
+    <!-- Groene cirkel (primair #1E7A4C) -->
+    <path
+        android:fillColor="#FF1E7A4C"
+        android:pathData="M20,20m-17,0a17,17 0,1 1,34 0a17,17 0,1 1,-34 0" />
+    <!-- Hetzelfde icoon als ic_store, 8 naar rechts en onder geschoven zodat het in het midden staat. -->
+    <group
+        android:translateX="8"
+        android:translateY="8">
+        <path
+            android:pathData="M4,4h16v16H4zM4,10h16"
+            android:strokeColor="#FFFFFFFF"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round"
+            android:strokeWidth="2" />
+    </group>
+</vector>

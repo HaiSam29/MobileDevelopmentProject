@@ -110,6 +110,28 @@
     <string name="bags_empty_text">Er zijn nu geen beschikbare pakketten. Kijk later nog eens of kies een andere locatie.</string>
     <string name="button_other_location">Andere locatie kiezen</string>
 
+    <!-- Pakketdetail (K7) -->
+    <string name="bag_detail_store_category">%1$s · %2$s</string>
+    <string name="bag_detail_pickup_today">Ophalen vandaag</string>
+    <string name="bag_detail_pickup_on">Ophalen op %1$s</string>
+    <string name="bag_detail_pickup_time">%1$s – %2$s</string>
+    <string name="bag_detail_available">Beschikbaar</string>
+    <string name="bag_detail_address_distance">%1$s · %2$s km</string>
+    <string name="bag_detail_address_unavailable">Adres niet beschikbaar</string>
+    <string name="bag_detail_address_loading">Adres laden…</string>
+    <string name="bag_detail_reserve">Reserveer · € %1$s</string>
+    <string name="bag_detail_sold_out">Dit pakket is uitverkocht.</string>
+    <string name="bag_detail_expired">Het ophaalvenster van dit pakket is voorbij.</string>
+    <string name="bag_detail_offline">Geen internet. Je ziet de laatst bekende gegevens, die kunnen veranderd zijn.</string>
+    <string name="bag_detail_inactive">Dit pakket wordt niet meer aangeboden.</string>
+    <string name="bag_detail_deleted_title">Pakket niet meer beschikbaar</string>
+    <string name="bag_detail_deleted_text">Dit pakket bestaat niet meer. Kies een ander pakket in de lijst.</string>
+    <string name="button_back_to_list">Terug naar de lijst</string>
+    <string name="action_favorite">Bewaar als favoriet</string>
+    <string name="action_decrease_quantity">Eén minder</string>
+    <string name="action_increase_quantity">Eén meer</string>
+    <string name="content_description_store_map">Kaart met de ligging van de winkel</string>
+
     <!-- Categorieën van een winkel -->
     <string name="category_bakery">Bakker</string>
     <string name="category_supermarket">Supermarkt</string>
@@ -182,4 +204,5 @@
     <string name="error_photo_failed">De foto kon niet geladen worden. Probeer een andere.</string>
     <string name="error_no_camera">Er is geen camera-app op dit toestel. Kies een foto uit de galerij.</string>
     <string name="error_bags_load_failed">De pakketten konden niet geladen worden.</string>
+    <string name="error_bag_load_failed">Het pakket kon niet geladen worden.</string>
 </resources>

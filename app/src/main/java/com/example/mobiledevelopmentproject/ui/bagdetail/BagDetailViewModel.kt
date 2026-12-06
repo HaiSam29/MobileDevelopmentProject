@@ -1,0 +1,260 @@
+package com.example.mobiledevelopmentproject.ui.bagdetail
+
+import androidx.annotation.StringRes
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.createSavedStateHandle
+import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import com.example.mobiledevelopmentproject.R
+import com.example.mobiledevelopmentproject.data.BagRepository
+import com.example.mobiledevelopmentproject.data.NetworkChecker
+import com.example.mobiledevelopmentproject.data.PhotoEncoder
+import com.example.mobiledevelopmentproject.data.StoreRepository
+import com.example.mobiledevelopmentproject.data.location.ChosenLocation
+import com.example.mobiledevelopmentproject.data.location.ChosenLocationRepository
+import com.example.mobiledevelopmentproject.data.model.Bag
+import com.example.mobiledevelopmentproject.data.model.Store
+import com.example.mobiledevelopmentproject.data.model.StoreCategory
+import com.google.firebase.FirebaseException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+// Firestore heeft ook een klasse GeoPoint (bag.location). Met een alias is duidelijk welke we bedoelen.
+import org.osmdroid.util.GeoPoint as OsmGeoPoint
+
+// Naam van het argument in de route bag_detail/{bagId}, ook gebruikt in AppNavHost.
+const val BAG_ID_ARG = "bagId"
+
+// Om de minuut kijken we opnieuw of het ophaalvenster voorbij is.
+private const val TICK_MS = 60_000L
+private const val METERS_PER_KM = 1000.0
+
+// Waarom een pakket niet meer gereserveerd kan worden.
+enum class UnavailableReason(@StringRes val message: Int) {
+    SOLD_OUT(R.string.bag_detail_sold_out),
+    EXPIRED(R.string.bag_detail_expired),
+    INACTIVE(R.string.bag_detail_inactive)
+}
+
+data class BagDetailUiState(
+    // true tot het pakket voor het eerst binnen is.
+    val isLoading: Boolean = true,
+    // Geen internet of laden mislukt. Het scherm toont dan "Opnieuw proberen".
+    @StringRes val error: Int? = null,
+    // Het document bestaat niet meer: de handelaar heeft het pakket verwijderd.
+    val isDeleted: Boolean = false,
+    val bag: Bag? = null,
+    // De gedecodeerde foto, of null: dan toont het scherm de placeholder.
+    val photo: ImageBitmap? = null,
+    // Uit de winkel (stores/{storeId}). null zolang de winkel niet geladen is.
+    @StringRes val categoryLabel: Int? = null,
+    val address: String? = null,
+    // true als de winkel niet geladen kon worden: het scherm toont "Adres niet beschikbaar".
+    val addressFailed: Boolean = false,
+    // null als de klant nog geen locatie heeft.
+    val distanceKm: Double? = null,
+    // null: het pakket is beschikbaar en kan gereserveerd worden.
+    val unavailableReason: UnavailableReason? = null,
+    // Geen internet: het scherm toont de laatst bekende gegevens (uit de cache van Firestore).
+    val isOffline: Boolean = false
+)
+
+// ViewModel van het detailscherm van een pakket (K7).
+// Volgt het pakket realtime, zodat "Nog 3 over" meteen bijwerkt als iemand reserveert.
+// Alles zit hier en niet in het scherm, dus het blijft bewaard bij een rotatie.
+class BagDetailViewModel(
+    savedStateHandle: SavedStateHandle,
+    private val networkChecker: NetworkChecker,
+    private val bagRepository: BagRepository = BagRepository(),
+    private val storeRepository: StoreRepository = StoreRepository()
+) : ViewModel() {
+
+    // Navigation zet de argumenten van de route in de SavedStateHandle.
+    private val bagId: String = checkNotNull(savedStateHandle[BAG_ID_ARG])
+
+    private val _uiState = MutableStateFlow(BagDetailUiState())
+    val uiState: StateFlow<BagDetailUiState> = _uiState.asStateFlow()
+
+    private var bagJob: Job? = null
+
+    // Welke Base64-tekst al gedecodeerd is: enkel een nieuwe foto wordt opnieuw gedecodeerd.
+    private var decodedPhotoBase64: String? = null
+
+    // Van welke winkel het adres al geladen is (of geladen wordt).
+    private var loadedStoreId: String? = null
+
+    init {
+        observeBag()
+        observeNetwork()
+    }
+
+    // Knop "Opnieuw proberen" na een fout.
+    fun onRetry() {
+        _uiState.update { it.copy(isLoading = true, error = null) }
+        observeBag()
+    }
+
+    // combine rekent opnieuw als óf het pakket, óf de locatie van de klant, óf de minuut verandert.
+    private fun observeBag() {
+        // Eerst de oude stoppen, anders luisteren er twee tegelijk naar Firestore.
+        bagJob?.cancel()
+        bagJob = viewModelScope.launch {
+            combine(
+                bagRepository.observeBag(bagId),
+                ChosenLocationRepository.location,
+                minuteTicker()
+            ) { bag, location, now -> BagUpdate(bag, location, now) }
+                // Een fout van Firestore stopt de Flow, daarom start "Opnieuw proberen" alles opnieuw.
+                .catch { showError() }
+                .collect { update -> onBagUpdate(update) }
+        }
+    }
+
+    // Houdt bij of er internet is, voor de melding bovenaan.
+    // Komt het internet terug na een fout, dan proberen we vanzelf opnieuw.
+    private fun observeNetwork() {
+        viewModelScope.launch {
+            networkChecker.observeOnline().collect { online ->
+                val hadError = _uiState.value.error != null
+                _uiState.update { it.copy(isOffline = !online) }
+                if (online && hadError) onRetry()
+            }
+        }
+    }
+
+    private suspend fun onBagUpdate(update: BagUpdate) {
+        val bag = update.bag
+        if (bag == null) {
+            // Zonder internet krijg je ook null als het pakket niet in de cache zit.
+            // Dan is het niet verwijderd, maar konden we het gewoon niet ophalen.
+            if (networkChecker.isOnline()) {
+                _uiState.update { it.copy(isLoading = false, error = null, isDeleted = true) }
+            } else {
+                showError()
+            }
+            return
+        }
+
+        _uiState.update {
+            it.copy(
+                isLoading = false,
+                error = null,
+                isDeleted = false,
+                bag = bag,
+                distanceKm = distanceKm(bag, update.location),
+                unavailableReason = unavailableReason(bag, update.now)
+            )
+        }
+        loadStore(bag.storeId)
+        decodePhoto(bag.photoBase64)
+    }
+
+    private fun showError() {
+        val error = if (networkChecker.isOnline()) R.string.error_bag_load_failed else R.string.error_no_internet
+        _uiState.update { it.copy(isLoading = false, error = error) }
+    }
+
+    // Decoderen is zwaar werk: op Dispatchers.Default, zodat de main thread vrij blijft.
+    // Enkel als de foto echt anders is, niet bij elke snapshot (bv. als enkel quantityLeft daalt).
+    private suspend fun decodePhoto(photoBase64: String) {
+        if (photoBase64 == decodedPhotoBase64) return
+        decodedPhotoBase64 = photoBase64
+        val photo = withContext(Dispatchers.Default) {
+            // Geeft null bij een lege of kapotte foto: dan de placeholder.
+            PhotoEncoder.decode(photoBase64)?.asImageBitmap()
+        }
+        _uiState.update { it.copy(photo = photo) }
+    }
+
+    // Het adres en de categorie staan in de winkel, niet in het pakket.
+    // Eén keer ophalen is genoeg: een adres verandert niet terwijl de klant kijkt.
+    // In een aparte coroutine, zodat het pakket intussen al getoond wordt.
+    private fun loadStore(storeId: String) {
+        if (storeId == loadedStoreId) return
+        loadedStoreId = storeId
+        viewModelScope.launch {
+            try {
+                val store = storeRepository.getStore(storeId)
+                _uiState.update {
+                    it.copy(
+                        address = store?.let(::fullAddress),
+                        categoryLabel = store?.let { s -> StoreCategory.fromValue(s.category)?.label },
+                        addressFailed = store == null
+                    )
+                }
+            } catch (e: FirebaseException) {
+                // Bij de volgende snapshot proberen we het opnieuw.
+                loadedStoreId = null
+                _uiState.update { it.copy(addressFailed = true) }
+            }
+        }
+    }
+
+    // Bijvoorbeeld "Bruul 42, 2800 Mechelen". De postcode is niet verplicht.
+    private fun fullAddress(store: Store): String {
+        val postalCodeAndCity = listOf(store.postalCode, store.city)
+            .filter { it.isNotBlank() }
+            .joinToString(" ")
+        return listOf(store.address, postalCodeAndCity)
+            .filter { it.isNotBlank() }
+            .joinToString(", ")
+    }
+
+    // Afstand in vogelvlucht tussen de klant en het pakket, in km.
+    private fun distanceKm(bag: Bag, location: ChosenLocation?): Double? {
+        if (location == null) return null
+        val customerPoint = OsmGeoPoint(location.point.latitude, location.point.longitude)
+        val bagPoint = OsmGeoPoint(bag.location.latitude, bag.location.longitude)
+        // distanceToAsDouble geeft meter.
+        return customerPoint.distanceToAsDouble(bagPoint) / METERS_PER_KM
+    }
+
+    private fun unavailableReason(bag: Bag, now: Long): UnavailableReason? {
+        return when {
+            !bag.active -> UnavailableReason.INACTIVE
+            bag.quantityLeft < 1 -> UnavailableReason.SOLD_OUT
+            bag.pickupEnd.toDate().time <= now -> UnavailableReason.EXPIRED
+            else -> null
+        }
+    }
+
+    // Firestore stuurt niets als het ophaalvenster voorbijgaat (het document verandert niet).
+    // Daarom elke minuut opnieuw kijken. Stopt vanzelf als de Job geannuleerd wordt.
+    private fun minuteTicker(): Flow<Long> = flow {
+        while (true) {
+            emit(System.currentTimeMillis())
+            delay(TICK_MS)
+        }
+    }
+
+    // Wat combine doorgeeft: het pakket, de locatie en het tijdstip samen.
+    private data class BagUpdate(val bag: Bag?, val location: ChosenLocation?, val now: Long)
+
+    companion object {
+        val Factory: ViewModelProvider.Factory = viewModelFactory {
+            initializer {
+                val application = checkNotNull(this[ViewModelProvider.AndroidViewModelFactory.APPLICATION_KEY])
+                BagDetailViewModel(
+                    // Bevat het bagId uit de route, en overleeft een rotatie.
+                    savedStateHandle = createSavedStateHandle(),
+                    networkChecker = NetworkChecker(application)
+                )
+            }
+        }
+    }
+}

@@ -12,6 +12,8 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.example.mobiledevelopmentproject.ui.auth.LoginScreen
 import com.example.mobiledevelopmentproject.ui.auth.RegisterScreen
+import com.example.mobiledevelopmentproject.ui.bagdetail.BAG_ID_ARG
+import com.example.mobiledevelopmentproject.ui.bagdetail.BagDetailScreen
 import com.example.mobiledevelopmentproject.ui.bag.CreateBagScreen
 import com.example.mobiledevelopmentproject.ui.customer.CustomerMainScreen
 import com.example.mobiledevelopmentproject.ui.merchant.MerchantMainScreen
@@ -25,6 +27,10 @@ private object Routes {
     const val CUSTOMER_HOME = "customer_home"
     const val MERCHANT_HOME = "merchant_home"
     const val CREATE_BAG = "create_bag"
+
+    // Detail van een pakket (K7). Het bagId zit in de route, zo overleeft het een rotatie.
+    const val BAG_DETAIL = "bag_detail"
+    const val BAG_DETAIL_WITH_ID = "$BAG_DETAIL/{$BAG_ID_ARG}"
 
     // De naam gaat mee als optioneel argument, zo werkt het ook met een lege naam.
     const val ARG_NAME = "name"
@@ -72,8 +78,22 @@ fun AppNavHost() {
             // Het hoofdscherm van de klant, met de navigatiebalk en de vier tabs.
             CustomerMainScreen(
                 name = entry.arguments?.getString(Routes.ARG_NAME).orEmpty(),
-                onLoggedOut = { navController.navigateToLogin() }
+                onLoggedOut = { navController.navigateToLogin() },
+                // Tik op een pakket in Ontdekken. launchSingleTop: twee snelle tikken openen geen twee schermen.
+                onBagClick = { bagId ->
+                    navController.navigate("${Routes.BAG_DETAIL}/${Uri.encode(bagId)}") {
+                        launchSingleTop = true
+                    }
+                }
             )
+        }
+        // Pakketdetail staat buiten de tabs van de klant, dus zonder navigatiebalk.
+        // De BagDetailViewModel leest het bagId zelf uit de route (SavedStateHandle).
+        composable(
+            Routes.BAG_DETAIL_WITH_ID,
+            arguments = listOf(navArgument(BAG_ID_ARG) { type = NavType.StringType })
+        ) {
+            BagDetailScreen(onBackClick = { navController.navigateUp() })
         }
         // Het hoofdscherm van de handelaar, met de navigatiebalk en de twee tabs.
         // De naam in de route wordt hier niet meer gebruikt, maar blijft voor StartScreen.

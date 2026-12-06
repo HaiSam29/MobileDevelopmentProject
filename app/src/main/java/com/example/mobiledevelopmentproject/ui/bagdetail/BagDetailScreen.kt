@@ -1,0 +1,637 @@
+package com.example.mobiledevelopmentproject.ui.bagdetail
+
+import androidx.annotation.DrawableRes
+import androidx.annotation.StringRes
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.mobiledevelopmentproject.R
+import com.example.mobiledevelopmentproject.data.model.Bag
+import com.example.mobiledevelopmentproject.data.model.MapPoint
+import com.example.mobiledevelopmentproject.ui.common.formatDate
+import com.example.mobiledevelopmentproject.ui.common.formatDistance
+import com.example.mobiledevelopmentproject.ui.common.formatPrice
+import com.example.mobiledevelopmentproject.ui.common.formatTime
+import com.example.mobiledevelopmentproject.ui.common.isToday
+import com.example.mobiledevelopmentproject.ui.map.OsmMap
+import com.example.mobiledevelopmentproject.ui.map.showStoreMarker
+import com.example.mobiledevelopmentproject.ui.theme.MobileDevelopmentProjectTheme
+import com.example.mobiledevelopmentproject.ui.theme.WarningBackground
+import com.example.mobiledevelopmentproject.ui.theme.WarningText
+
+private val PhotoHeight = 200.dp
+private val SmallMapHeight = 110.dp
+private const val SMALL_MAP_ZOOM = 16.0
+private val CardShape = RoundedCornerShape(16.dp)
+
+// Detailscherm van een pakket (K7, ontwerp 05). Staat buiten de tabs, dus zonder navigatiebalk.
+// Reserveren (K8) en het hartje (K12) zijn van Mohamed: de knoppen staan er al,
+// hij koppelt ze later via onReserveClick, de aantal-knoppen en onFavoriteClick.
+@Composable
+fun BagDetailScreen(
+    onBackClick: () -> Unit,
+    onFavoriteClick: () -> Unit = {},
+    onDecreaseQuantity: () -> Unit = {},
+    onIncreaseQuantity: () -> Unit = {},
+    onReserveClick: () -> Unit = {},
+    viewModel: BagDetailViewModel = viewModel(factory = BagDetailViewModel.Factory)
+) {
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val bag = uiState.bag
+    val error = uiState.error
+
+    // De achtergrond loopt door onder de statusbalk, zoals de foto in het ontwerp.
+    Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
+        // Precies één van de vier: laden, verwijderd, fout of het pakket.
+        when {
+            uiState.isLoading -> LoadingContent(onBackClick = onBackClick)
+            uiState.isDeleted -> DeletedContent(onBackClick = onBackClick)
+            error != null || bag == null -> ErrorContent(
+                messageRes = error ?: R.string.error_bag_load_failed,
+                onRetryClick = viewModel::onRetry,
+                onBackClick = onBackClick
+            )
+            else -> BagDetailContent(
+                state = uiState,
+                bag = bag,
+                onBackClick = onBackClick,
+                onFavoriteClick = onFavoriteClick,
+                onDecreaseQuantity = onDecreaseQuantity,
+                onIncreaseQuantity = onIncreaseQuantity,
+                onReserveClick = onReserveClick
+            )
+        }
+    }
+}
+
+@Composable
+private fun BagDetailContent(
+    state: BagDetailUiState,
+    bag: Bag,
+    onBackClick: () -> Unit,
+    onFavoriteClick: () -> Unit,
+    onDecreaseQuantity: () -> Unit,
+    onIncreaseQuantity: () -> Unit,
+    onReserveClick: () -> Unit
+) {
+    Column(modifier = Modifier.fillMaxSize()) {
+        // Alles boven de balk onderaan scrollt: op een liggend scherm past het niet in één keer.
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .verticalScroll(rememberScrollState())
+        ) {
+            Box {
+                BagDetailPhoto(photo = state.photo)
+                RoundIconButton(
+                    icon = R.drawable.ic_back,
+                    contentDescription = R.string.action_back,
+                    onClick = onBackClick,
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .statusBarsPadding()
+                        .padding(16.dp)
+                )
+                // Nog zonder logica: Mohamed koppelt dit bij Favorieten (K12).
+                RoundIconButton(
+                    icon = R.drawable.ic_tab_favorites,
+                    contentDescription = R.string.action_favorite,
+                    onClick = onFavoriteClick,
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .statusBarsPadding()
+                        .padding(16.dp)
+                )
+            }
+            BagInfo(state = state, bag = bag)
+        }
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        ReserveBar(
+            price = bag.price,
+            // Vast op 1 tot Reserveren (K8) gekoppeld is.
+            quantity = 1,
+            // Niet beschikbaar: de knop staat uit, de melding staat bovenaan de info.
+            enabled = state.unavailableReason == null,
+            onDecreaseQuantity = onDecreaseQuantity,
+            onIncreaseQuantity = onIncreaseQuantity,
+            onReserveClick = onReserveClick
+        )
+    }
+}
+
+// De foto bovenaan, of een lichtgroen vak met een icoon als er geen foto is.
+// De foto is al gedecodeerd in de ViewModel, hier wordt ze enkel getoond.
+@Composable
+private fun BagDetailPhoto(photo: ImageBitmap?) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(PhotoHeight)
+            .background(MaterialTheme.colorScheme.primaryContainer),
+        contentAlignment = Alignment.Center
+    ) {
+        if (photo != null) {
+            Image(
+                bitmap = photo,
+                contentDescription = stringResource(R.string.content_description_bag_photo),
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+            )
+        } else {
+            Icon(
+                painter = painterResource(R.drawable.ic_gallery),
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(48.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun BagInfo(state: BagDetailUiState, bag: Bag) {
+    Column(
+        modifier = Modifier.padding(20.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
+    ) {
+        if (state.isOffline) {
+            OfflineBanner()
+        }
+        state.unavailableReason?.let { reason ->
+            UnavailableBanner(messageRes = reason.message)
+        }
+
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            // "Bakkerij Het Korenaar · Bakker", of enkel de naam zolang de categorie niet gekend is.
+            val categoryLabel = state.categoryLabel
+            Text(
+                text = if (categoryLabel != null) {
+                    stringResource(R.string.bag_detail_store_category, bag.storeName, stringResource(categoryLabel))
+                } else {
+                    bag.storeName
+                },
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Text(
+                text = bag.title,
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.Bold
+            )
+            PriceRow(price = bag.price, originalValue = bag.originalValue)
+        }
+
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            PickupCard(bag = bag, modifier = Modifier.weight(1f))
+            QuantityLeftCard(quantityLeft = bag.quantityLeft, modifier = Modifier.weight(1f))
+        }
+
+        Text(text = bag.description, style = MaterialTheme.typography.bodyLarge)
+
+        AddressRow(state = state)
+
+        SmallStoreMap(store = MapPoint(bag.location.latitude, bag.location.longitude))
+    }
+}
+
+@Composable
+private fun PriceRow(price: Double, originalValue: Double) {
+    Row(verticalAlignment = Alignment.Bottom) {
+        Text(
+            text = stringResource(R.string.bag_price, formatPrice(price)),
+            style = MaterialTheme.typography.headlineSmall,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.primary
+        )
+        Spacer(modifier = Modifier.width(8.dp))
+        Text(
+            text = stringResource(R.string.bag_price, formatPrice(originalValue)),
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textDecoration = TextDecoration.LineThrough,
+            modifier = Modifier.padding(bottom = 2.dp)
+        )
+    }
+}
+
+// "Ophalen vandaag / 17:00 – 18:30", of "Ophalen op 07/12" als het niet vandaag is.
+@Composable
+private fun PickupCard(bag: Bag, modifier: Modifier = Modifier) {
+    val start = bag.pickupStart.toDate()
+    val end = bag.pickupEnd.toDate()
+    InfoCard(
+        label = if (isToday(start)) {
+            stringResource(R.string.bag_detail_pickup_today)
+        } else {
+            stringResource(R.string.bag_detail_pickup_on, formatDate(start))
+        },
+        value = stringResource(R.string.bag_detail_pickup_time, formatTime(start), formatTime(end)),
+        background = MaterialTheme.colorScheme.surfaceVariant,
+        textColor = MaterialTheme.colorScheme.onSurface,
+        modifier = modifier
+    )
+}
+
+// "Beschikbaar / Nog 3 over". Werkt realtime bij via de ViewModel.
+@Composable
+private fun QuantityLeftCard(quantityLeft: Int, modifier: Modifier = Modifier) {
+    InfoCard(
+        label = stringResource(R.string.bag_detail_available),
+        value = stringResource(R.string.bag_quantity_left, quantityLeft),
+        background = WarningBackground,
+        textColor = WarningText,
+        modifier = modifier
+    )
+}
+
+@Composable
+private fun InfoCard(
+    label: String,
+    value: String,
+    background: Color,
+    textColor: Color,
+    modifier: Modifier = Modifier
+) {
+    Surface(modifier = modifier, shape = CardShape, color = background) {
+        Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
+            Text(text = label, style = MaterialTheme.typography.bodyMedium, color = textColor)
+            Text(
+                text = value,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = textColor
+            )
+        }
+    }
+}
+
+// Pin-icoon met "Bruul 42, 2800 Mechelen · 0,4 km". Zonder locatie enkel het adres.
+@Composable
+private fun AddressRow(state: BagDetailUiState) {
+    val address = state.address
+    val distanceKm = state.distanceKm
+    val addressText = when {
+        address != null -> address
+        state.addressFailed -> stringResource(R.string.bag_detail_address_unavailable)
+        else -> stringResource(R.string.bag_detail_address_loading)
+    }
+    val text = if (distanceKm != null) {
+        stringResource(R.string.bag_detail_address_distance, addressText, formatDistance(distanceKm))
+    } else {
+        addressText
+    }
+
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Icon(
+            painter = painterResource(R.drawable.ic_location_pin),
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(20.dp)
+        )
+        Spacer(modifier = Modifier.width(8.dp))
+        Text(
+            text = text,
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+}
+
+// Kleine kaart met de winkel. Niet interactief: een laag erboven vangt de tikken op,
+// zodat de kaart niet verschuift en vegen over de kaart gewoon het scherm scrollt.
+@Composable
+private fun SmallStoreMap(store: MapPoint) {
+    val description = stringResource(R.string.content_description_store_map)
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(SmallMapHeight)
+            .clip(CardShape)
+            .semantics { contentDescription = description }
+    ) {
+        OsmMap(
+            latitude = store.latitude,
+            longitude = store.longitude,
+            zoom = SMALL_MAP_ZOOM,
+            modifier = Modifier.fillMaxSize(),
+            update = { mapView -> showStoreMarker(mapView, store) }
+        )
+        // Leest elke aanraking, maar verbruikt ze niet: de MapView krijgt ze niet,
+        // de scroll van het scherm wel.
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .pointerInput(Unit) {
+                    awaitPointerEventScope {
+                        while (true) {
+                            awaitPointerEvent()
+                        }
+                    }
+                }
+        )
+    }
+}
+
+@Composable
+private fun UnavailableBanner(@StringRes messageRes: Int) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = CardShape,
+        color = MaterialTheme.colorScheme.errorContainer
+    ) {
+        Row(
+            modifier = Modifier.padding(12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                painter = painterResource(R.drawable.ic_error),
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.error
+            )
+            Spacer(modifier = Modifier.width(12.dp))
+            Text(
+                text = stringResource(messageRes),
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.error
+            )
+        }
+    }
+}
+
+// Geen internet: wat je ziet komt uit de cache en is misschien niet meer actueel.
+@Composable
+private fun OfflineBanner() {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = CardShape,
+        color = WarningBackground
+    ) {
+        Row(
+            modifier = Modifier.padding(12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                painter = painterResource(R.drawable.ic_info),
+                contentDescription = null,
+                tint = WarningText
+            )
+            Spacer(modifier = Modifier.width(12.dp))
+            Text(
+                text = stringResource(R.string.bag_detail_offline),
+                style = MaterialTheme.typography.bodyMedium,
+                color = WarningText
+            )
+        }
+    }
+}
+
+// Balk onderaan: aantal kiezen en "Reserveer · € 3,99".
+// Nog zonder logica: Mohamed koppelt dit bij Reserveren (K8). Het aantal staat voorlopig op 1.
+@Composable
+private fun ReserveBar(
+    price: Double,
+    quantity: Int,
+    enabled: Boolean,
+    onDecreaseQuantity: () -> Unit,
+    onIncreaseQuantity: () -> Unit,
+    onReserveClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .navigationBarsPadding()
+            .padding(horizontal = 20.dp, vertical = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Surface(
+            shape = CardShape,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = onDecreaseQuantity, enabled = enabled) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_remove),
+                        contentDescription = stringResource(R.string.action_decrease_quantity)
+                    )
+                }
+                Text(text = quantity.toString(), style = MaterialTheme.typography.titleMedium)
+                IconButton(onClick = onIncreaseQuantity, enabled = enabled) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_add),
+                        contentDescription = stringResource(R.string.action_increase_quantity),
+                        tint = if (enabled) MaterialTheme.colorScheme.primary else LocalContentColor.current
+                    )
+                }
+            }
+        }
+        Button(
+            onClick = onReserveClick,
+            enabled = enabled,
+            modifier = Modifier
+                .weight(1f)
+                .height(52.dp),
+            shape = CardShape
+        ) {
+            Text(
+                text = stringResource(R.string.bag_detail_reserve, formatPrice(price)),
+                fontWeight = FontWeight.SemiBold
+            )
+        }
+    }
+}
+
+// Ronde witte knop over de foto (terug en hartje).
+@Composable
+private fun RoundIconButton(
+    @DrawableRes icon: Int,
+    @StringRes contentDescription: Int,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        onClick = onClick,
+        modifier = modifier.size(48.dp),
+        shape = CircleShape,
+        color = MaterialTheme.colorScheme.surface,
+        shadowElevation = 2.dp
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Icon(
+                painter = painterResource(icon),
+                contentDescription = stringResource(contentDescription)
+            )
+        }
+    }
+}
+
+// Tijdens het laden: een spinner, en al een terugknop.
+@Composable
+private fun LoadingContent(onBackClick: () -> Unit) {
+    Box(modifier = Modifier.fillMaxSize().safeDrawingPadding()) {
+        CircularProgressIndicator(modifier = Modifier.align(Alignment.Center))
+        BackButton(onBackClick = onBackClick)
+    }
+}
+
+// Het pakket is verwijderd: duidelijke uitleg en een knop terug.
+@Composable
+private fun DeletedContent(onBackClick: () -> Unit) {
+    MessageContent(
+        icon = R.drawable.ic_bag,
+        title = stringResource(R.string.bag_detail_deleted_title),
+        text = stringResource(R.string.bag_detail_deleted_text),
+        buttonText = stringResource(R.string.button_back_to_list),
+        onButtonClick = onBackClick,
+        onBackClick = onBackClick
+    )
+}
+
+@Composable
+private fun ErrorContent(@StringRes messageRes: Int, onRetryClick: () -> Unit, onBackClick: () -> Unit) {
+    MessageContent(
+        icon = R.drawable.ic_error,
+        title = null,
+        text = stringResource(messageRes),
+        buttonText = stringResource(R.string.button_retry),
+        onButtonClick = onRetryClick,
+        onBackClick = onBackClick
+    )
+}
+
+@Composable
+private fun MessageContent(
+    @DrawableRes icon: Int,
+    title: String?,
+    text: String,
+    buttonText: String,
+    onButtonClick: () -> Unit,
+    onBackClick: () -> Unit
+) {
+    Box(modifier = Modifier.fillMaxSize().safeDrawingPadding()) {
+        Column(
+            // verticalScroll: op een liggend scherm past dit niet altijd.
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 24.dp, vertical = 72.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(96.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.primaryContainer),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    painter = painterResource(icon),
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(40.dp)
+                )
+            }
+            if (title != null) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    textAlign = TextAlign.Center
+                )
+            }
+            Text(
+                text = text,
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center
+            )
+            Button(onClick = onButtonClick, modifier = Modifier.height(50.dp), shape = CardShape) {
+                Text(text = buttonText, fontWeight = FontWeight.SemiBold)
+            }
+        }
+        BackButton(onBackClick = onBackClick)
+    }
+}
+
+@Composable
+private fun BackButton(onBackClick: () -> Unit) {
+    RoundIconButton(
+        icon = R.drawable.ic_back,
+        contentDescription = R.string.action_back,
+        onClick = onBackClick,
+        modifier = Modifier.padding(16.dp)
+    )
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun BagDetailContentPreview() {
+    MobileDevelopmentProjectTheme {
+        val bag = Bag(
+            storeName = "Bakkerij Het Korenaar",
+            title = "Verrassingspakket brood",
+            description = "Brood, koffiekoeken en taart die vandaag niet verkocht zijn.",
+            price = 3.99,
+            originalValue = 12.0,
+            quantityLeft = 3
+        )
+        BagDetailContent(
+            state = BagDetailUiState(isLoading = false, bag = bag, address = "Bruul 42, 2800 Mechelen", distanceKm = 0.4),
+            bag = bag,
+            onBackClick = {},
+            onFavoriteClick = {},
+            onDecreaseQuantity = {},
+            onIncreaseQuantity = {},
+            onReserveClick = {}
+        )
+    }
+}

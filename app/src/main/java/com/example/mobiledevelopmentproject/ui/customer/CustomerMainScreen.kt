@@ -50,7 +50,9 @@ enum class CustomerTab(
 @Composable
 fun CustomerMainScreen(
     name: String,
-    onLoggedOut: () -> Unit
+    onLoggedOut: () -> Unit,
+    // Tik op een pakket: AppNavHost opent het detailscherm, buiten de tabs.
+    onBagClick: (bagId: String) -> Unit
 ) {
     // rememberNavController bewaart de back-stack in de saved state:
     // de gekozen tab overleeft dus een rotatie.
@@ -82,7 +84,8 @@ fun CustomerMainScreen(
                 DiscoverScreen(
                     name = name,
                     mapViewModel = mapViewModel,
-                    onLoggedOut = onLoggedOut
+                    onLoggedOut = onLoggedOut,
+                    onBagClick = onBagClick
                 )
             }
             composable(CustomerTab.MAP.route) {

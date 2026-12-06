@@ -32,17 +32,16 @@ import androidx.compose.ui.unit.dp
 import com.example.mobiledevelopmentproject.R
 import com.example.mobiledevelopmentproject.data.model.Bag
 import com.example.mobiledevelopmentproject.ui.common.BagPhoto
+import com.example.mobiledevelopmentproject.ui.common.formatDate
+import com.example.mobiledevelopmentproject.ui.common.formatDistance
+import com.example.mobiledevelopmentproject.ui.common.formatPrice
+import com.example.mobiledevelopmentproject.ui.common.formatTime
+import com.example.mobiledevelopmentproject.ui.common.isToday
 import com.example.mobiledevelopmentproject.ui.theme.BorderGray
 import com.example.mobiledevelopmentproject.ui.theme.MobileDevelopmentProjectTheme
 import com.example.mobiledevelopmentproject.ui.theme.WarningBackground
 import com.example.mobiledevelopmentproject.ui.theme.WarningText
-import java.text.SimpleDateFormat
-import java.util.Calendar
 import java.util.Date
-import java.util.Locale
-
-// Belgische notatie: een komma als decimaalteken, ook als het toestel in het Engels staat.
-private val BelgianLocale = Locale.forLanguageTag("nl-BE")
 
 // Dezelfde vorm voor de kaart en de skeleton, zodat het scherm niet verspringt na het laden.
 private val CardShape = RoundedCornerShape(16.dp)
@@ -216,32 +215,6 @@ private fun SkeletonLine(widthFraction: Float, height: Dp) {
             .clip(RoundedCornerShape(8.dp))
             .background(SkeletonColor)
     )
-}
-
-// 0.42 wordt "0,4". De eenheid (km) staat in strings.xml.
-private fun formatDistance(distanceKm: Double): String {
-    return String.format(BelgianLocale, "%.1f", distanceKm)
-}
-
-// 3.99 wordt "3,99". Het euroteken staat in strings.xml.
-private fun formatPrice(price: Double): String {
-    return String.format(BelgianLocale, "%.2f", price)
-}
-
-// SimpleDateFormat en Calendar, want java.time werkt pas vanaf Android 8 (API 26) en minSdk is 24.
-private fun formatTime(date: Date): String {
-    return SimpleDateFormat("HH:mm", Locale.ROOT).format(date)
-}
-
-private fun formatDate(date: Date): String {
-    return SimpleDateFormat("dd/MM", Locale.ROOT).format(date)
-}
-
-private fun isToday(date: Date): Boolean {
-    val today = Calendar.getInstance()
-    val day = Calendar.getInstance().apply { time = date }
-    return today.get(Calendar.YEAR) == day.get(Calendar.YEAR) &&
-        today.get(Calendar.DAY_OF_YEAR) == day.get(Calendar.DAY_OF_YEAR)
 }
 
 @Preview(showBackground = true)

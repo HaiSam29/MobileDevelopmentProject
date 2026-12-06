@@ -50,6 +50,8 @@ fun DiscoverScreen(
     name: String,
     mapViewModel: MapViewModel,
     onLoggedOut: () -> Unit,
+    // Tik op een pakket in de lijst: naar het detailscherm.
+    onBagClick: (bagId: String) -> Unit,
     viewModel: DiscoverViewModel = viewModel(factory = DiscoverViewModel.Factory),
     // Dezelfde ViewModel als in CustomerHomeScreen (zelfde tab, dus zelfde instantie).
     homeViewModel: CustomerHomeViewModel = viewModel()
@@ -157,6 +159,7 @@ fun DiscoverScreen(
                             name = name,
                             // Nieuw (K3): lege lijst → "Andere locatie kiezen" opent dezelfde pin-kaart als "Wijzig".
                             onChooseOtherLocation = mapViewModel::onChooseOnMap,
+                            onBagClick = onBagClick,
                             viewModel = homeViewModel
                         )
                     }
