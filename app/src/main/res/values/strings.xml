@@ -46,6 +46,24 @@
     <string name="my_bags_title">Mijn pakketten</string>
     <string name="button_new_bag">Nieuw pakket</string>
 
+    <!-- Mijn pakketten (H5) -->
+    <string name="my_bag_status_active">Actief</string>
+    <string name="my_bag_status_sold_out">Uitverkocht</string>
+    <string name="my_bag_status_expired">Afgelopen</string>
+    <string name="my_bag_status_offline">Offline</string>
+    <string name="my_bag_quantity_left">%1$d van %2$d over</string>
+    <plurals name="my_bags_reservation_count">
+        <item quantity="one">%d reservatie</item>
+        <item quantity="other">%d reservaties</item>
+    </plurals>
+    <string name="my_bag_reservations_title">Reservaties</string>
+    <string name="my_bag_reservation_reserved">Gereserveerd</string>
+    <string name="my_bag_reservation_collected">Opgehaald</string>
+    <string name="my_bag_customer_unknown">Klant</string>
+    <string name="my_bag_reservation_line">%1$s · %2$d×</string>
+    <string name="my_bags_empty_title">Nog geen pakketten</string>
+    <string name="my_bags_empty_text">Tik op Nieuw pakket om je eerste verrassingspakket aan te bieden.</string>
+
     <!-- Tijdelijke schermen, tot ze echt gebouwd zijn -->
     <string name="orders_title">Bestellingen</string>
     <string name="favorites_title">Favorieten</string>
@@ -222,4 +240,5 @@
     <string name="error_no_camera">Er is geen camera-app op dit toestel. Kies een foto uit de galerij.</string>
     <string name="error_bags_load_failed">De pakketten konden niet geladen worden.</string>
     <string name="error_bag_load_failed">Het pakket kon niet geladen worden.</string>
+    <string name="error_my_bags_load_failed">Je pakketten konden niet geladen worden.</string>
 </resources>

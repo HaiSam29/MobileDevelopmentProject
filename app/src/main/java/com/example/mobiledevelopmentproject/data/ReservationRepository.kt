@@ -27,7 +27,13 @@ class ReservationRepository(
     // Verlaagt het aantal van het pakket en maakt de reservatie aan, allebei of geen van beide.
     // In een transactie, zodat twee klanten niet tegelijk het laatste pakket krijgen.
     // Een transactie werkt niet offline: zonder internet faalt ze met code UNAVAILABLE.
-    suspend fun reserve(bagId: String, customerId: String, quantity: Int): Reservation {
+    // customerName heeft een standaardwaarde, zodat bestaande aanroepen blijven werken.
+    suspend fun reserve(
+        bagId: String,
+        customerId: String,
+        quantity: Int,
+        customerName: String = ""
+    ): Reservation {
         val bagRef = firestore.collection(BAGS_COLLECTION).document(bagId)
         val reservationRef = reservations.document()
 
@@ -57,7 +63,8 @@ class ReservationRepository(
                 bagTitle = bag.title,
                 storeName = bag.storeName,
                 pickupStart = bag.pickupStart,
-                pickupEnd = bag.pickupEnd
+                pickupEnd = bag.pickupEnd,
+                customerName = customerName
             )
 
             // In een transactie komen eerst alle get's, pas daarna de schrijfacties.
@@ -72,6 +79,19 @@ class ReservationRepository(
     fun observeReservationsForCustomer(customerId: String): Flow<List<Reservation>> {
         return reservations
             .whereEqualTo("customerId", customerId)
+            .snapshots()
+            .map { snapshot ->
+                snapshot.toObjects(Reservation::class.java).sortedByDescending { it.createdAt }
+            }
+    }
+
+    // Alle reservaties van één winkel, voor "Mijn pakketten" van de handelaar (H5).
+    // De security rules laten een handelaar enkel reservaties van zijn eigen winkel lezen,
+    // daarom moet de query filteren op storeId.
+    // Nieuwste eerst, gesorteerd in Kotlin: orderBy in Firestore vraagt een extra index.
+    fun observeReservationsForStore(storeId: String): Flow<List<Reservation>> {
+        return reservations
+            .whereEqualTo("storeId", storeId)
             .snapshots()
             .map { snapshot ->
                 snapshot.toObjects(Reservation::class.java).sortedByDescending { it.createdAt }
