@@ -50,11 +50,11 @@ private val CardShape = RoundedCornerShape(16.dp)
 // Witte kaart met schaduw, zoals in het ontwerp. Gedeeld door alle kaartjes hieronder.
 // widthIn: op een liggend scherm niet over de hele breedte, anders bedekken de kaartjes
 // de knoppen onderaan de kaart.
+// Geen eigen buitenmarge: de afstand tot de rand en tussen de kaartjes bepaalt MapScreen.
 @Composable
 private fun FloatingCard(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     Surface(
         modifier = modifier
-            .padding(horizontal = 16.dp, vertical = 4.dp)
             .widthIn(max = 480.dp)
             .fillMaxWidth(),
         shape = CardShape,

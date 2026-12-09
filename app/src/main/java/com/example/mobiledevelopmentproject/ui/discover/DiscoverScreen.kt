@@ -1,9 +1,6 @@
 package com.example.mobiledevelopmentproject.ui.discover
 
-import android.Manifest
 import androidx.activity.compose.BackHandler
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.consumeWindowInsets
@@ -28,14 +25,16 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.mobiledevelopmentproject.R
 import com.example.mobiledevelopmentproject.ui.customer.CustomerHomeScreen
 import com.example.mobiledevelopmentproject.ui.customer.CustomerHomeViewModel
-import com.example.mobiledevelopmentproject.ui.map.LOCATION_PERMISSIONS
 import com.example.mobiledevelopmentproject.ui.map.LoadingLocationCard
+import com.example.mobiledevelopmentproject.ui.map.LocationDeniedContent
+import com.example.mobiledevelopmentproject.ui.map.LocationPermissionActions
 import com.example.mobiledevelopmentproject.ui.map.LocationMode
 import com.example.mobiledevelopmentproject.ui.map.LocationRationale
 import com.example.mobiledevelopmentproject.ui.map.LocationUnavailableCard
 import com.example.mobiledevelopmentproject.ui.map.MapUiState
 import com.example.mobiledevelopmentproject.ui.map.MapViewModel
 import com.example.mobiledevelopmentproject.ui.map.PickLocationContent
+import com.example.mobiledevelopmentproject.ui.map.rememberLocationPermissionActions
 
 // De tab Ontdekken.
 // - Kop bovenaan (DiscoverHeader): "Pakketten in de buurt van {gemeente}", Wijzig en uitloggen.
@@ -60,15 +59,8 @@ fun DiscoverScreen(
     val mapState by mapViewModel.uiState.collectAsStateWithLifecycle()
 
     // Toestemming vragen, net zoals op de Kaart: enkel na een tik van de klant.
-    val permissionLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestMultiplePermissions()
-    ) { result ->
-        mapViewModel.onPermissionResult(
-            fine = result[Manifest.permission.ACCESS_FINE_LOCATION] == true,
-            coarse = result[Manifest.permission.ACCESS_COARSE_LOCATION] == true
-        )
-    }
-    val requestLocation = { permissionLauncher.launch(LOCATION_PERMISSIONS) }
+    // Dezelfde code als op de Kaart (LocationPermissionHandler), met dezelfde MapViewModel.
+    val permission = rememberLocationPermissionActions(mapViewModel)
 
     // Melding na "Gebruik deze locatie", zoals op de Kaart.
     val snackbarHostState = remember { SnackbarHostState() }
@@ -149,7 +141,8 @@ fun DiscoverScreen(
                     }
                     if (uiState.isApproximate) {
                         ApproximateLocationBanner(
-                            onAllowPreciseClick = requestLocation,
+                            // Komt het venster niet meer, dan opent dit de app-instellingen.
+                            onAllowPreciseClick = permission.onAllowPrecise,
                             modifier = Modifier.padding(16.dp)
                         )
                     }
@@ -169,7 +162,7 @@ fun DiscoverScreen(
                     NoLocationContent(
                         mapState = mapState,
                         mapViewModel = mapViewModel,
-                        onAllowClick = requestLocation,
+                        permission = permission,
                         modifier = Modifier.fillMaxSize()
                     )
                     LogoutIconButton(
@@ -190,7 +183,7 @@ fun DiscoverScreen(
 private fun NoLocationContent(
     mapState: MapUiState,
     mapViewModel: MapViewModel,
-    onAllowClick: () -> Unit,
+    permission: LocationPermissionActions,
     modifier: Modifier = Modifier
 ) {
     val mode = mapState.mode
@@ -198,7 +191,7 @@ private fun NoLocationContent(
 
     when {
         mode == LocationMode.LOADING -> Box(modifier = modifier, contentAlignment = Alignment.Center) {
-            LoadingLocationCard()
+            LoadingLocationCard(modifier = Modifier.padding(16.dp))
         }
         mode == LocationMode.UNAVAILABLE && locationError != null -> Box(
             modifier = modifier,
@@ -207,12 +200,19 @@ private fun NoLocationContent(
             LocationUnavailableCard(
                 messageRes = locationError,
                 onRetryClick = mapViewModel::onRetryLocation,
-                onChooseOnMapClick = mapViewModel::onChooseOnMap
+                onChooseOnMapClick = mapViewModel::onChooseOnMap,
+                modifier = Modifier.padding(16.dp)
             )
         }
+        // Definitief geweigerd: uitleg met "Open instellingen" (scherm 13).
+        mode == LocationMode.DENIED_FOREVER -> LocationDeniedContent(
+            onOpenSettingsClick = permission.onOpenSettings,
+            onChooseOnMapClick = mapViewModel::onChooseOnMap,
+            modifier = modifier
+        )
         // ASK: de uitleg met "Locatie toestaan" en "Zelf kiezen op de kaart".
         else -> LocationRationale(
-            onAllowClick = onAllowClick,
+            onAllowClick = permission.onAllowLocation,
             onChooseOnMapClick = mapViewModel::onChooseOnMap,
             modifier = modifier
         )

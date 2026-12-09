@@ -110,6 +110,12 @@
     <string name="location_permission_denied">Je gaf geen toegang tot je locatie.</string>
     <string name="button_use_location">Gebruik deze locatie</string>
     <string name="location_pin_saved">Je locatie is opgeslagen.</string>
+    <!-- Locatie definitief geweigerd (scherm 13) -->
+    <string name="location_denied_title">Locatie staat uit</string>
+    <string name="location_denied_text">Je hebt locatietoegang geweigerd. De app kan het niet meer zelf vragen. Zet het aan in de instellingen, of kies zelf een plek op de kaart.</string>
+    <string name="location_denied_how_title">Zo zet je het aan</string>
+    <string name="location_denied_how_steps">Instellingen › Machtigingen › Locatie › Toestaan tijdens gebruik van de app</string>
+    <string name="button_open_settings">Open instellingen</string>
 
     <!-- Ontdekken: kop "Pakketten in de buurt van {gemeente}" (K2) -->
     <string name="discover_nearby_label">Pakketten in de buurt van</string>

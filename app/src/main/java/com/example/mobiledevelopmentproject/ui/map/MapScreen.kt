@@ -1,18 +1,18 @@
 package com.example.mobiledevelopmentproject.ui.map
 
-import android.Manifest
+import android.content.res.Configuration
 import androidx.activity.compose.BackHandler
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -32,6 +32,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -42,14 +43,18 @@ import com.example.mobiledevelopmentproject.R
 import com.example.mobiledevelopmentproject.data.model.MapPoint
 import com.example.mobiledevelopmentproject.ui.discover.DiscoverViewModel
 import org.osmdroid.util.GeoPoint
+import org.osmdroid.views.CustomZoomButtonsDisplay
 import org.osmdroid.views.MapView
 
-// FINE en COARSE altijd samen vragen: dan kiest de gebruiker zelf tussen precies en benadering.
-// Ook gebruikt in Ontdekken.
-val LOCATION_PERMISSIONS = arrayOf(
-    Manifest.permission.ACCESS_FINE_LOCATION,
-    Manifest.permission.ACCESS_COARSE_LOCATION
-)
+// Afstanden op de Kaart-tab, zoals in ontwerp 04.
+// Marge tussen de kaartjes/knoppen en de rand van het scherm.
+private val MAP_EDGE = 16.dp
+// Ruimte tussen de kaartjes onder elkaar, en tussen de twee knoppen onderaan.
+private val MAP_SPACING = 12.dp
+// Onderaan meer ruimte: daar staat de verplichte bronvermelding van OpenStreetMap.
+private val MAP_BOTTOM = 40.dp
+// Liggend: zo breed mogen de kaartjes links worden (inclusief marge), zodat de knoppen rechts vrij blijven.
+private val MAP_LANDSCAPE_CARD_WIDTH = 432.dp
 
 // De Kaart-tab: de locatie-flow (MapViewModel) en daarop de winkels met pakketten (StoreMapViewModel).
 // discoverViewModel is dezelfde als die van Ontdekken (gemaakt in CustomerMainScreen):
@@ -63,23 +68,15 @@ fun MapScreen(
     storeViewModel: StoreMapViewModel = viewModel(factory = StoreMapViewModel.Factory)
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    // Liggend is de kaart laag: dan staan de kaartjes links en de knoppen rechts,
+    // anders overlappen ze. Staand alles onder elkaar zoals in ontwerp 04.
+    val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
     val discoverState by discoverViewModel.uiState.collectAsStateWithLifecycle()
     val storeState by storeViewModel.uiState.collectAsStateWithLifecycle()
 
-    // Activity Result API: Android toont het dialoogvenster en geeft per permissie terug
-    // of ze toegestaan is. Bij "Bij benadering" is enkel COARSE true.
-    // De launcher wordt na een rotatie opnieuw geregistreerd, het antwoord komt dus altijd aan.
-    val permissionLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestMultiplePermissions()
-    ) { result ->
-        viewModel.onPermissionResult(
-            fine = result[Manifest.permission.ACCESS_FINE_LOCATION] == true,
-            coarse = result[Manifest.permission.ACCESS_COARSE_LOCATION] == true
-        )
-    }
-    // Enkel na een tik van de gebruiker. Is de toestemming er al,
-    // dan toont Android geen venster en komt het antwoord meteen terug.
-    val requestLocation = { permissionLauncher.launch(LOCATION_PERMISSIONS) }
+    // Toestemming vragen, de instellingen openen en ON_RESUME: zie LocationPermissionHandler.
+    // Enkel na een tik van de gebruiker, nooit bij het openen van het scherm.
+    val permission = rememberLocationPermissionActions(viewModel)
 
     val snackbarHostState = remember { SnackbarHostState() }
     val pinSavedMessage = stringResource(R.string.location_pin_saved)
@@ -97,6 +94,10 @@ fun MapScreen(
     BackHandler(enabled = uiState.mode == LocationMode.PICK_PIN) {
         viewModel.onPickPinBack()
     }
+    // "Locatie staat uit" geopend via Mijn locatie terwijl er al een locatie is: terug naar die locatie.
+    BackHandler(enabled = uiState.mode == LocationMode.DENIED_FOREVER && discoverState.hasLocation) {
+        viewModel.onDeniedForeverBack()
+    }
     // Staat het kaartje van een winkel open, dan sluit de terugknop eerst dat kaartje.
     BackHandler(enabled = uiState.mode != LocationMode.PICK_PIN && storeState.selectedStoreId != null) {
         storeViewModel.onMapTap()
@@ -109,7 +110,13 @@ fun MapScreen(
 
         if (uiState.mode == LocationMode.ASK) {
             LocationRationale(
-                onAllowClick = requestLocation,
+                onAllowClick = permission.onAllowLocation,
+                onChooseOnMapClick = viewModel::onChooseOnMap,
+                modifier = contentModifier
+            )
+        } else if (uiState.mode == LocationMode.DENIED_FOREVER) {
+            LocationDeniedContent(
+                onOpenSettingsClick = permission.onOpenSettings,
                 onChooseOnMapClick = viewModel::onChooseOnMap,
                 modifier = contentModifier
             )
@@ -128,6 +135,7 @@ fun MapScreen(
         } else {
             // Eén OsmMap voor laden, gekozen locatie en geen locatie: zo blijft het dezelfde
             // MapView als de mode wisselt, en springt de kaart niet terug naar het startpunt.
+            // De kaart vult de hele ruimte; de kaartjes en knoppen erboven krijgen een vaste marge (MAP_EDGE).
             Box(modifier = contentModifier) {
                 OsmMap(
                     latitude = uiState.mapCenter.latitude,
@@ -136,6 +144,18 @@ fun MapScreen(
                     modifier = Modifier.fillMaxSize(),
                     onPositionChange = viewModel::onMapPositionChange,
                     update = { mapView ->
+                        // De zoomknoppen van osmdroid rechts: onderaan in het midden vielen ze achter
+                        // de knop "Zelf kiezen op de kaart". Liggend bovenaan, want de knoppen staan
+                        // dan rechtsonder.
+                        mapView.zoomController.display.setPositions(
+                            false,
+                            CustomZoomButtonsDisplay.HorizontalPosition.RIGHT,
+                            if (isLandscape) {
+                                CustomZoomButtonsDisplay.VerticalPosition.TOP
+                            } else {
+                                CustomZoomButtonsDisplay.VerticalPosition.CENTER
+                            }
+                        )
                         // Hooguit één van beide is niet null: de eigen locatie of de gekozen pin.
                         showMyLocation(mapView, uiState.myLocation)
                         showChosenPin(mapView, uiState.chosenPin)
@@ -160,11 +180,20 @@ fun MapScreen(
                 val storeError = storeState.error
 
                 // Alles bovenaan onder elkaar: kop, meldingen en het kaartje van de gekozen winkel.
+                // Zelfde marge tot de randen als in ontwerp 04, met ruimte tussen de kaartjes.
                 Column(
-                    modifier = Modifier
-                        .align(Alignment.TopCenter)
-                        .fillMaxWidth()
-                        .padding(top = 8.dp),
+                    modifier = if (isLandscape) {
+                        Modifier
+                            .align(Alignment.TopStart)
+                            .widthIn(max = MAP_LANDSCAPE_CARD_WIDTH)
+                            .padding(MAP_EDGE)
+                    } else {
+                        Modifier
+                            .align(Alignment.TopCenter)
+                            .fillMaxWidth()
+                            .padding(MAP_EDGE)
+                    },
+                    verticalArrangement = Arrangement.spacedBy(MAP_SPACING),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     if (discoverState.hasLocation) {
@@ -219,32 +248,29 @@ fun MapScreen(
                     }
                 }
 
-                // Zelf een plek kiezen, ook met toestemming. Opent de pin-kaart.
-                // Niet bij UNAVAILABLE: daar staat dezelfde knop al in het kaartje.
-                if (uiState.mode != LocationMode.UNAVAILABLE) {
-                    ExtendedFloatingActionButton(
-                        onClick = viewModel::onChooseOnMap,
-                        modifier = Modifier
-                            .align(Alignment.BottomStart)
-                            .padding(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 40.dp)
-                    ) {
-                        Text(text = stringResource(R.string.button_choose_on_map), fontWeight = FontWeight.SemiBold)
-                    }
-                }
-
-                // Terug naar de eigen locatie (ook na een gekozen pin) en de kaart erop centreren.
-                // Extra ruimte onderaan: de bronvermelding van OpenStreetMap staat rechtsonder
-                // en moet zichtbaar blijven.
-                FloatingActionButton(
-                    onClick = requestLocation,
+                // De knoppen onderaan in één rij. Staand links "Zelf kiezen op de kaart" en rechts
+                // "Mijn locatie", liggend allebei rechts (de kaartjes staan dan links).
+                // Extra ruimte onderaan (MAP_BOTTOM): de bronvermelding van OpenStreetMap staat
+                // rechtsonder en moet zichtbaar blijven.
+                Row(
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
-                        .padding(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 40.dp)
+                        .then(if (isLandscape) Modifier else Modifier.fillMaxWidth())
+                        .padding(start = MAP_EDGE, end = MAP_EDGE, bottom = MAP_BOTTOM),
+                    horizontalArrangement = Arrangement.spacedBy(MAP_SPACING),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_location_pin),
-                        contentDescription = stringResource(R.string.action_my_location)
-                    )
+                    // Zelf een plek kiezen, ook met toestemming. Opent de pin-kaart.
+                    // Niet bij UNAVAILABLE: daar staat dezelfde knop al in het kaartje.
+                    if (uiState.mode != LocationMode.UNAVAILABLE) {
+                        ExtendedFloatingActionButton(onClick = viewModel::onChooseOnMap) {
+                            Text(text = stringResource(R.string.button_choose_on_map), fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                    if (!isLandscape) {
+                        Spacer(modifier = Modifier.weight(1f))
+                    }
+                    MyLocationButton(onClick = permission.onAllowLocation)
                 }
             }
         }
@@ -265,6 +291,17 @@ fun MapScreen(
     }
 }
 
+// Knop "Mijn locatie": terug naar de eigen locatie (ook na een gekozen pin) en de kaart erop centreren.
+@Composable
+private fun MyLocationButton(onClick: () -> Unit) {
+    FloatingActionButton(onClick = onClick) {
+        Icon(
+            painter = painterResource(R.drawable.ic_location_pin),
+            contentDescription = stringResource(R.string.action_my_location)
+        )
+    }
+}
+
 // Verplaatst de kaart naar point. Vóór de eerste layout kent de MapView zijn grootte nog niet,
 // dan zetten we het midden meteen in plaats van te animeren.
 private fun centerMap(mapView: MapView, point: MapPoint, zoom: Double) {
@@ -281,7 +318,7 @@ private fun centerMap(mapView: MapView, point: MapPoint, zoom: Double) {
 @Composable
 fun LoadingLocationCard(modifier: Modifier = Modifier) {
     Surface(
-        modifier = modifier.padding(16.dp),
+        modifier = modifier,
         shape = RoundedCornerShape(16.dp),
         shadowElevation = 4.dp
     ) {
@@ -307,7 +344,7 @@ fun LocationUnavailableCard(
 ) {
     Surface(
         modifier = modifier
-            .padding(16.dp)
+            .widthIn(max = 480.dp)
             .fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
         shadowElevation = 4.dp
