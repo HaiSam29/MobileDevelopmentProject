@@ -69,6 +69,11 @@
     <string name="favorites_title">Favorieten</string>
     <string name="placeholder_coming_soon">Dit scherm komt binnenkort.</string>
 
+    <!-- Favorieten (K12) -->
+    <string name="favorites_empty_title">Nog geen favorieten</string>
+    <string name="favorites_hint">Tik op het hartje bij een pakket om een winkel hier te bewaren.</string>
+    <string name="action_unfavorite">Verwijder uit favorieten</string>
+
     <!-- Mijn winkel -->
     <string name="my_store_title">Mijn winkel</string>
     <string name="label_store_name">Naam van de winkel</string>

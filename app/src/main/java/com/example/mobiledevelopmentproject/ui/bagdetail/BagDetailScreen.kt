@@ -62,6 +62,7 @@ import com.example.mobiledevelopmentproject.ui.common.formatTime
 import com.example.mobiledevelopmentproject.ui.common.isToday
 import com.example.mobiledevelopmentproject.ui.map.OsmMap
 import com.example.mobiledevelopmentproject.ui.map.showStoreMarker
+import com.example.mobiledevelopmentproject.ui.theme.FavoriteHeart
 import com.example.mobiledevelopmentproject.ui.theme.MobileDevelopmentProjectTheme
 import com.example.mobiledevelopmentproject.ui.theme.WarningBackground
 import com.example.mobiledevelopmentproject.ui.theme.WarningText
@@ -73,11 +74,11 @@ private val CardShape = RoundedCornerShape(16.dp)
 
 // Detailscherm van een pakket (K7, ontwerp 05). Staat buiten de tabs, dus zonder navigatiebalk.
 // Reserveren (K8) en het hartje (K12) zijn van Mohamed: de knoppen staan er al,
-// hij koppelt ze later via onReserveClick, de aantal-knoppen en onFavoriteClick.
+// hij koppelt ze later via onReserveClick en de aantal-knoppen.
+// K12 (Mohamed): het hartje werkt nu via viewModel::onFavoriteClick, de parameter onFavoriteClick is weg.
 @Composable
 fun BagDetailScreen(
     onBackClick: () -> Unit,
-    onFavoriteClick: () -> Unit = {},
     onDecreaseQuantity: () -> Unit = {},
     onIncreaseQuantity: () -> Unit = {},
     onReserveClick: () -> Unit = {},
@@ -102,7 +103,7 @@ fun BagDetailScreen(
                 state = uiState,
                 bag = bag,
                 onBackClick = onBackClick,
-                onFavoriteClick = onFavoriteClick,
+                onFavoriteClick = viewModel::onFavoriteClick, // K12 (Mohamed)
                 onDecreaseQuantity = onDecreaseQuantity,
                 onIncreaseQuantity = onIncreaseQuantity,
                 onReserveClick = onReserveClick
@@ -139,11 +140,12 @@ private fun BagDetailContent(
                         .statusBarsPadding()
                         .padding(16.dp)
                 )
-                // Nog zonder logica: Mohamed koppelt dit bij Favorieten (K12).
+                // K12 (Mohamed): gevuld oranjerood hartje als de winkel een favoriet is, anders een leeg.
                 RoundIconButton(
-                    icon = R.drawable.ic_tab_favorites,
-                    contentDescription = R.string.action_favorite,
+                    icon = if (state.isFavorite) R.drawable.ic_favorite_filled else R.drawable.ic_tab_favorites,
+                    contentDescription = if (state.isFavorite) R.string.action_unfavorite else R.string.action_favorite,
                     onClick = onFavoriteClick,
+                    tint = if (state.isFavorite) FavoriteHeart else LocalContentColor.current,
                     modifier = Modifier
                         .align(Alignment.TopEnd)
                         .statusBarsPadding()
@@ -495,7 +497,9 @@ private fun RoundIconButton(
     @DrawableRes icon: Int,
     @StringRes contentDescription: Int,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    // K12 (Mohamed): kleur van het icoon, voor het oranjerode hartje. Standaard zoals voordien.
+    tint: Color = LocalContentColor.current
 ) {
     Surface(
         onClick = onClick,
@@ -507,7 +511,8 @@ private fun RoundIconButton(
         Box(contentAlignment = Alignment.Center) {
             Icon(
                 painter = painterResource(icon),
-                contentDescription = stringResource(contentDescription)
+                contentDescription = stringResource(contentDescription),
+                tint = tint
             )
         }
     }

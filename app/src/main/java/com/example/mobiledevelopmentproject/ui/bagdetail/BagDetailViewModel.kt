@@ -12,9 +12,11 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.mobiledevelopmentproject.R
 import com.example.mobiledevelopmentproject.data.BagRepository
+import com.example.mobiledevelopmentproject.data.FavoriteRepository
 import com.example.mobiledevelopmentproject.data.NetworkChecker
 import com.example.mobiledevelopmentproject.data.PhotoEncoder
 import com.example.mobiledevelopmentproject.data.StoreRepository
+import com.example.mobiledevelopmentproject.data.local.AppDatabase
 import com.example.mobiledevelopmentproject.data.location.ChosenLocation
 import com.example.mobiledevelopmentproject.data.location.ChosenLocationRepository
 import com.example.mobiledevelopmentproject.data.model.Bag
@@ -71,7 +73,9 @@ data class BagDetailUiState(
     // null: het pakket is beschikbaar en kan gereserveerd worden.
     val unavailableReason: UnavailableReason? = null,
     // Geen internet: het scherm toont de laatst bekende gegevens (uit de cache van Firestore).
-    val isOffline: Boolean = false
+    val isOffline: Boolean = false,
+    // K12 (Mohamed): true als de winkel van dit pakket een favoriet is (gevuld hartje).
+    val isFavorite: Boolean = false
 )
 
 // ViewModel van het detailscherm van een pakket (K7).
@@ -81,7 +85,9 @@ class BagDetailViewModel(
     savedStateHandle: SavedStateHandle,
     private val networkChecker: NetworkChecker,
     private val bagRepository: BagRepository = BagRepository(),
-    private val storeRepository: StoreRepository = StoreRepository()
+    private val storeRepository: StoreRepository = StoreRepository(),
+    // K12 (Mohamed): favorieten in Room, voor het hartje.
+    private val favoriteRepository: FavoriteRepository
 ) : ViewModel() {
 
     // Navigation zet de argumenten van de route in de SavedStateHandle.
@@ -97,6 +103,12 @@ class BagDetailViewModel(
 
     // Van welke winkel het adres al geladen is (of geladen wordt).
     private var loadedStoreId: String? = null
+
+    // K12 (Mohamed): de geladen winkel, voor de naam en categorie van een nieuwe favoriet.
+    private var loadedStore: Store? = null
+
+    // K12 (Mohamed): voor welke winkel we het hartje al volgen, zodat het maar één keer start.
+    private var favoriteStoreId: String? = null
 
     init {
         observeBag()
@@ -161,7 +173,39 @@ class BagDetailViewModel(
             )
         }
         loadStore(bag.storeId)
+        observeFavorite(bag.storeId) // K12 (Mohamed)
         decodePhoto(bag.photoBase64)
+    }
+
+    // K12 (Mohamed): volgt in Room of deze winkel een favoriet is.
+    // Room stuurt zelf een nieuwe waarde als de tabel verandert, ook als de klant
+    // de winkel in de tab Favorieten verwijdert.
+    private fun observeFavorite(storeId: String) {
+        if (storeId == favoriteStoreId) return
+        favoriteStoreId = storeId
+        viewModelScope.launch {
+            favoriteRepository.observeIsFavorite(storeId).collect { isFavorite ->
+                _uiState.update { it.copy(isFavorite = isFavorite) }
+            }
+        }
+    }
+
+    // Hartje (K12): wisselt tussen favoriet en niet-favoriet. Enkel lokaal in Room, dus ook zonder internet.
+    fun onFavoriteClick() {
+        val state = _uiState.value
+        val bag = state.bag ?: return
+        viewModelScope.launch {
+            if (state.isFavorite) {
+                favoriteRepository.remove(bag.storeId)
+            } else {
+                favoriteRepository.add(
+                    storeId = bag.storeId,
+                    name = loadedStore?.name ?: bag.storeName,
+                    category = loadedStore?.category.orEmpty(),
+                    address = state.address.orEmpty()
+                )
+            }
+        }
     }
 
     private fun showError() {
@@ -190,6 +234,7 @@ class BagDetailViewModel(
         viewModelScope.launch {
             try {
                 val store = storeRepository.getStore(storeId)
+                loadedStore = store // K12 (Mohamed)
                 _uiState.update {
                     it.copy(
                         address = store?.let(::fullAddress),
@@ -252,7 +297,9 @@ class BagDetailViewModel(
                 BagDetailViewModel(
                     // Bevat het bagId uit de route, en overleeft een rotatie.
                     savedStateHandle = createSavedStateHandle(),
-                    networkChecker = NetworkChecker(application)
+                    networkChecker = NetworkChecker(application),
+                    // K12 (Mohamed): de DAO uit de ene Room-database van de app.
+                    favoriteRepository = FavoriteRepository(AppDatabase.getInstance(application).favoriteStoreDao())
                 )
             }
         }

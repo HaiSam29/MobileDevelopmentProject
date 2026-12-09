@@ -21,3 +21,6 @@ val WarningText = Color(0xFF8A3F00)
 val WarningBackground = Color(0xFFFDF0E3)
 
 val LocationBlue = Color(0xFF2563EB)
+
+// Gevuld hartje van een favoriete winkel (K12): oranjerood, zoals in ontwerp 07.
+val FavoriteHeart = Color(0xFFC2410C)
