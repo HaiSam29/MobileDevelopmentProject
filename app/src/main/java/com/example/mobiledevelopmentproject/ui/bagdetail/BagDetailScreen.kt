@@ -23,6 +23,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
@@ -32,6 +33,7 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -55,6 +57,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.mobiledevelopmentproject.R
 import com.example.mobiledevelopmentproject.data.model.Bag
 import com.example.mobiledevelopmentproject.data.model.MapPoint
+import com.example.mobiledevelopmentproject.data.model.Reservation
 import com.example.mobiledevelopmentproject.ui.common.formatDate
 import com.example.mobiledevelopmentproject.ui.common.formatDistance
 import com.example.mobiledevelopmentproject.ui.common.formatPrice
@@ -73,20 +76,23 @@ private const val SMALL_MAP_ZOOM = 16.0
 private val CardShape = RoundedCornerShape(16.dp)
 
 // Detailscherm van een pakket (K7, ontwerp 05). Staat buiten de tabs, dus zonder navigatiebalk.
-// Reserveren (K8) en het hartje (K12) zijn van Mohamed: de knoppen staan er al,
-// hij koppelt ze later via onReserveClick en de aantal-knoppen.
+// Reserveren (K8) en het hartje (K12) zijn van Mohamed.
 // K12 (Mohamed): het hartje werkt nu via viewModel::onFavoriteClick, de parameter onFavoriteClick is weg.
+// K8 (Mohamed): de aantal-knoppen en "Reserveer" werken nu via de ViewModel
+// (viewModel::onDecreaseQuantity, ::onIncreaseQuantity, ::onReserveClick), de parameters zijn weg.
 @Composable
 fun BagDetailScreen(
     onBackClick: () -> Unit,
-    onDecreaseQuantity: () -> Unit = {},
-    onIncreaseQuantity: () -> Unit = {},
-    onReserveClick: () -> Unit = {},
     viewModel: BagDetailViewModel = viewModel(factory = BagDetailViewModel.Factory)
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val bag = uiState.bag
     val error = uiState.error
+
+    // K8 (Mohamed): bevestiging na een gelukte reservatie. Staat in de UiState, dus blijft bij een rotatie.
+    uiState.reservation?.let { reservation ->
+        ReservationDialog(reservation = reservation, onDismiss = viewModel::onReservationDialogDismiss)
+    }
 
     // De achtergrond loopt door onder de statusbalk, zoals de foto in het ontwerp.
     Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
@@ -104,9 +110,9 @@ fun BagDetailScreen(
                 bag = bag,
                 onBackClick = onBackClick,
                 onFavoriteClick = viewModel::onFavoriteClick, // K12 (Mohamed)
-                onDecreaseQuantity = onDecreaseQuantity,
-                onIncreaseQuantity = onIncreaseQuantity,
-                onReserveClick = onReserveClick
+                onDecreaseQuantity = viewModel::onDecreaseQuantity, // K8 (Mohamed)
+                onIncreaseQuantity = viewModel::onIncreaseQuantity, // K8 (Mohamed)
+                onReserveClick = viewModel::onReserveClick // K8 (Mohamed)
             )
         }
     }
@@ -155,12 +161,26 @@ private fun BagDetailContent(
             BagInfo(state = state, bag = bag)
         }
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        // K8 (Mohamed): melding na een mislukte reservatie, net boven de balk.
+        state.reserveError?.let { messageRes ->
+            Text(
+                text = stringResource(messageRes),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.error,
+                modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp)
+            )
+        }
+        // Niet beschikbaar of al bezig: alles staat uit, de melding staat bovenaan de info.
+        val enabled = state.unavailableReason == null && !state.isReserving
         ReserveBar(
             price = bag.price,
-            // Vast op 1 tot Reserveren (K8) gekoppeld is.
-            quantity = 1,
-            // Niet beschikbaar: de knop staat uit, de melding staat bovenaan de info.
-            enabled = state.unavailableReason == null,
+            // K8 (Mohamed): het gekozen aantal uit de ViewModel.
+            quantity = state.quantity,
+            enabled = enabled,
+            // K8 (Mohamed): "–" uit bij 1, "+" uit bij het maximum.
+            canDecrease = enabled && state.quantity > 1,
+            canIncrease = enabled && state.quantity < bag.quantityLeft,
+            isReserving = state.isReserving,
             onDecreaseQuantity = onDecreaseQuantity,
             onIncreaseQuantity = onIncreaseQuantity,
             onReserveClick = onReserveClick
@@ -436,12 +456,17 @@ private fun OfflineBanner() {
 }
 
 // Balk onderaan: aantal kiezen en "Reserveer · € 3,99".
-// Nog zonder logica: Mohamed koppelt dit bij Reserveren (K8). Het aantal staat voorlopig op 1.
+// K8 (Mohamed): gekoppeld aan de ViewModel. De knop toont de totaalprijs (prijs × aantal).
 @Composable
 private fun ReserveBar(
     price: Double,
     quantity: Int,
     enabled: Boolean,
+    // K8 (Mohamed): apart voor "–" en "+", want die gaan ook uit bij 1 en bij het maximum.
+    canDecrease: Boolean,
+    canIncrease: Boolean,
+    // K8 (Mohamed): true terwijl de transactie loopt: spinner in de knop.
+    isReserving: Boolean,
     onDecreaseQuantity: () -> Unit,
     onIncreaseQuantity: () -> Unit,
     onReserveClick: () -> Unit
@@ -459,18 +484,19 @@ private fun ReserveBar(
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onDecreaseQuantity, enabled = enabled) {
+                IconButton(onClick = onDecreaseQuantity, enabled = canDecrease) {
                     Icon(
                         painter = painterResource(R.drawable.ic_remove),
                         contentDescription = stringResource(R.string.action_decrease_quantity)
                     )
                 }
                 Text(text = quantity.toString(), style = MaterialTheme.typography.titleMedium)
-                IconButton(onClick = onIncreaseQuantity, enabled = enabled) {
+                IconButton(onClick = onIncreaseQuantity, enabled = canIncrease) {
                     Icon(
                         painter = painterResource(R.drawable.ic_add),
                         contentDescription = stringResource(R.string.action_increase_quantity),
-                        tint = if (enabled) MaterialTheme.colorScheme.primary else LocalContentColor.current
+                        // K8 (Mohamed): groen als hij werkt, grijs (zoals "–") als hij uit staat.
+                        tint = if (canIncrease) MaterialTheme.colorScheme.primary else LocalContentColor.current
                     )
                 }
             }
@@ -483,12 +509,65 @@ private fun ReserveBar(
                 .height(52.dp),
             shape = CardShape
         ) {
-            Text(
-                text = stringResource(R.string.bag_detail_reserve, formatPrice(price)),
-                fontWeight = FontWeight.SemiBold
-            )
+            if (isReserving) {
+                // K8 (Mohamed): kleine witte spinner in plaats van de tekst (G3).
+                val description = stringResource(R.string.content_description_reserving)
+                CircularProgressIndicator(
+                    modifier = Modifier
+                        .size(20.dp)
+                        .semantics { contentDescription = description },
+                    color = Color.White,
+                    strokeWidth = 2.dp
+                )
+            } else {
+                Text(
+                    // K8 (Mohamed): totaalprijs, bv. "Reserveer · € 7,98" bij 2 stuks.
+                    text = stringResource(R.string.bag_detail_reserve, formatPrice(price * quantity)),
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
         }
     }
+}
+
+// K8 (Mohamed): bevestiging na het reserveren. "Je hebt 2× Verrassingspakket brood gereserveerd bij
+// Bakkerij Het Korenaar. Haal het op vandaag tussen 17:00 en 18:30."
+// De gegevens komen uit de Reservation (een kopie van het moment van reserveren), niet uit het pakket.
+// K9 voegt hier later de ophaalcode (reservation.pickupCode) toe.
+@Composable
+private fun ReservationDialog(reservation: Reservation, onDismiss: () -> Unit) {
+    val start = reservation.pickupStart.toDate()
+    val end = reservation.pickupEnd.toDate()
+    val text = if (isToday(start)) {
+        stringResource(
+            R.string.reserve_success_text_today,
+            reservation.quantity,
+            reservation.bagTitle,
+            reservation.storeName,
+            formatTime(start),
+            formatTime(end)
+        )
+    } else {
+        stringResource(
+            R.string.reserve_success_text_date,
+            reservation.quantity,
+            reservation.bagTitle,
+            reservation.storeName,
+            formatDate(start),
+            formatTime(start),
+            formatTime(end)
+        )
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(text = stringResource(R.string.reserve_success_title)) },
+        text = { Text(text = text) },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text(text = stringResource(R.string.button_ok))
+            }
+        }
+    )
 }
 
 // Ronde witte knop over de foto (terug en hartje).
@@ -630,7 +709,14 @@ private fun BagDetailContentPreview() {
             quantityLeft = 3
         )
         BagDetailContent(
-            state = BagDetailUiState(isLoading = false, bag = bag, address = "Bruul 42, 2800 Mechelen", distanceKm = 0.4),
+            // K8 (Mohamed): 2 gekozen, zo toont de preview de totaalprijs en beide knoppen aan.
+            state = BagDetailUiState(
+                isLoading = false,
+                bag = bag,
+                address = "Bruul 42, 2800 Mechelen",
+                distanceKm = 0.4,
+                quantity = 2
+            ),
             bag = bag,
             onBackClick = {},
             onFavoriteClick = {},

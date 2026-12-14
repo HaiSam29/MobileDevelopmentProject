@@ -34,6 +34,15 @@ class ReservationRepository(
         quantity: Int,
         customerName: String = ""
     ): Reservation {
+        // K8 (Mohamed): 0 of een negatief aantal zou quantityLeft laten stijgen. Meteen weigeren,
+        // nog vóór de transactie: er moet dan niets gelezen of geschreven worden.
+        if (quantity < 1) {
+            throw FirebaseFirestoreException(
+                "Quantity must be at least 1",
+                FirebaseFirestoreException.Code.INVALID_ARGUMENT
+            )
+        }
+
         val bagRef = firestore.collection(BAGS_COLLECTION).document(bagId)
         val reservationRef = reservations.document()
 
@@ -44,7 +53,12 @@ class ReservationRepository(
                     FirebaseFirestoreException.Code.NOT_FOUND
                 )
 
-            if (!bag.active || bag.quantityLeft < quantity) {
+            // K8 (Mohamed): ook weigeren als het ophaalvenster voorbij is. Het scherm controleert dat
+            // al, maar de klant kan het scherm open laten staan tot na het venster en dan pas tikken.
+            // Een fout die je zelf in de transactie gooit, stopt de transactie: er wordt dan niets
+            // geschreven (quantityLeft blijft gelijk en er komt geen reservatie), en await() gooit de fout.
+            val pickupOver = bag.pickupEnd.toDate().time <= System.currentTimeMillis()
+            if (!bag.active || bag.quantityLeft < quantity || pickupOver) {
                 throw FirebaseFirestoreException(
                     "Not enough bags left",
                     FirebaseFirestoreException.Code.FAILED_PRECONDITION

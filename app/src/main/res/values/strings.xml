@@ -177,6 +177,12 @@
     <string name="action_increase_quantity">Eén meer</string>
     <string name="content_description_store_map">Kaart met de ligging van de winkel</string>
 
+    <!-- Reserveren (K8) -->
+    <string name="reserve_success_title">Gereserveerd!</string>
+    <string name="reserve_success_text_today">Je hebt %1$d× %2$s gereserveerd bij %3$s. Haal het op vandaag tussen %4$s en %5$s.</string>
+    <string name="reserve_success_text_date">Je hebt %1$d× %2$s gereserveerd bij %3$s. Haal het op op %4$s tussen %5$s en %6$s.</string>
+    <string name="content_description_reserving">Bezig met reserveren</string>
+
     <!-- Categorieën van een winkel -->
     <string name="category_bakery">Bakker</string>
     <string name="category_supermarket">Supermarkt</string>
@@ -223,6 +229,9 @@
     <string name="error_no_internet">Geen internetverbinding. Probeer het opnieuw.</string>
     <string name="error_too_many_attempts">Te veel pogingen. Probeer het later opnieuw.</string>
     <string name="error_general">Er ging iets mis. Probeer het opnieuw.</string>
+    <string name="error_reserve_not_enough">Er zijn niet genoeg pakketten meer over, of het pakket is niet meer beschikbaar.</string>
+    <string name="error_reserve_bag_gone">Dit pakket bestaat niet meer.</string>
+    <string name="error_reserve_failed">Reserveren is mislukt. Probeer het opnieuw.</string>
     <string name="error_store_name_required">Vul de naam van je winkel in.</string>
     <string name="error_category_required">Kies een categorie.</string>
     <string name="error_location_required">Zet een pin op de kaart.</string>

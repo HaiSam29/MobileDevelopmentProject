@@ -11,18 +11,22 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.mobiledevelopmentproject.R
+import com.example.mobiledevelopmentproject.data.AuthRepository
 import com.example.mobiledevelopmentproject.data.BagRepository
 import com.example.mobiledevelopmentproject.data.FavoriteRepository
 import com.example.mobiledevelopmentproject.data.NetworkChecker
 import com.example.mobiledevelopmentproject.data.PhotoEncoder
+import com.example.mobiledevelopmentproject.data.ReservationRepository
 import com.example.mobiledevelopmentproject.data.StoreRepository
 import com.example.mobiledevelopmentproject.data.local.AppDatabase
 import com.example.mobiledevelopmentproject.data.location.ChosenLocation
 import com.example.mobiledevelopmentproject.data.location.ChosenLocationRepository
 import com.example.mobiledevelopmentproject.data.model.Bag
+import com.example.mobiledevelopmentproject.data.model.Reservation
 import com.example.mobiledevelopmentproject.data.model.Store
 import com.example.mobiledevelopmentproject.data.model.StoreCategory
 import com.google.firebase.FirebaseException
+import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -75,7 +79,17 @@ data class BagDetailUiState(
     // Geen internet: het scherm toont de laatst bekende gegevens (uit de cache van Firestore).
     val isOffline: Boolean = false,
     // K12 (Mohamed): true als de winkel van dit pakket een favoriet is (gevuld hartje).
-    val isFavorite: Boolean = false
+    val isFavorite: Boolean = false,
+    // K8 (Mohamed): het gekozen aantal, tussen 1 en quantityLeft. In de ViewModel, dus het blijft bij een rotatie.
+    val quantity: Int = 1,
+    // K8 (Mohamed): true terwijl de transactie loopt: knop uit + spinner,
+    // zodat twee keer tikken geen twee reservaties maakt.
+    val isReserving: Boolean = false,
+    // K8 (Mohamed): foutmelding na een mislukte reservatie, of null.
+    @StringRes val reserveError: Int? = null,
+    // K8 (Mohamed): de zojuist gemaakte reservatie: het scherm toont dan de bevestiging.
+    // K9 toont hier later de ophaalcode uit.
+    val reservation: Reservation? = null
 )
 
 // ViewModel van het detailscherm van een pakket (K7).
@@ -87,7 +101,11 @@ class BagDetailViewModel(
     private val bagRepository: BagRepository = BagRepository(),
     private val storeRepository: StoreRepository = StoreRepository(),
     // K12 (Mohamed): favorieten in Room, voor het hartje.
-    private val favoriteRepository: FavoriteRepository
+    private val favoriteRepository: FavoriteRepository,
+    // K8 (Mohamed): voor de transactie en de ingelogde klant. Met standaardwaarde,
+    // daarom hoeft de Factory onderaan niet te veranderen.
+    private val reservationRepository: ReservationRepository = ReservationRepository(),
+    private val authRepository: AuthRepository = AuthRepository()
 ) : ViewModel() {
 
     // Navigation zet de argumenten van de route in de SavedStateHandle.
@@ -169,7 +187,11 @@ class BagDetailViewModel(
                 isDeleted = false,
                 bag = bag,
                 distanceKm = distanceKm(bag, update.location),
-                unavailableReason = unavailableReason(bag, update.now)
+                unavailableReason = unavailableReason(bag, update.now),
+                // K8 (Mohamed): realtime bijstellen. Reserveert iemand anders intussen en daalt
+                // quantityLeft onder het gekozen aantal, dan zakt het aantal mee (minimum 1).
+                // Bv. de klant kiest 3, iemand anders koopt er 2: het aantal springt naar 1.
+                quantity = it.quantity.coerceAtMost(bag.quantityLeft).coerceAtLeast(1)
             )
         }
         loadStore(bag.storeId)
@@ -206,6 +228,79 @@ class BagDetailViewModel(
                 )
             }
         }
+    }
+
+    // K8 (Mohamed): knop "+". Nooit meer dan er nog over is.
+    fun onIncreaseQuantity() {
+        val quantityLeft = _uiState.value.bag?.quantityLeft ?: return
+        _uiState.update {
+            it.copy(quantity = (it.quantity + 1).coerceAtMost(quantityLeft), reserveError = null)
+        }
+    }
+
+    // K8 (Mohamed): knop "–". Nooit minder dan 1.
+    fun onDecreaseQuantity() {
+        _uiState.update {
+            it.copy(quantity = (it.quantity - 1).coerceAtLeast(1), reserveError = null)
+        }
+    }
+
+    // K8 (Mohamed): knop "Reserveer".
+    // De transactie verlaagt quantityLeft in Firestore. Omdat dit scherm het pakket al realtime volgt
+    // (observeBag met snapshots()), springt "Nog 3 over" vanzelf naar "Nog 1 over", zonder extra code.
+    fun onReserveClick() {
+        val state = _uiState.value
+        val bag = state.bag ?: return
+        // Al bezig (dubbel tikken) of het pakket kan niet gereserveerd worden: niets doen.
+        if (state.isReserving || state.unavailableReason != null) return
+
+        // Een transactie werkt niet offline: Firestore moet het pakket op de server lezen.
+        // Daarom meteen een duidelijke melding in plaats van te wachten op een fout.
+        if (!networkChecker.isOnline()) {
+            _uiState.update { it.copy(reserveError = R.string.error_no_internet) }
+            return
+        }
+
+        val customerId = authRepository.currentUserId()
+        if (customerId == null) {
+            _uiState.update { it.copy(reserveError = R.string.error_general) }
+            return
+        }
+
+        val quantity = state.quantity
+        _uiState.update { it.copy(isReserving = true, reserveError = null) }
+        viewModelScope.launch {
+            // De naam komt bij de handelaar in "Mijn pakketten" (H5).
+            // Reserveren mag niet mislukken omdat de naam niet geladen kan worden: dan blijft hij leeg.
+            val customerName = try {
+                authRepository.getUserRole().name
+            } catch (e: FirebaseException) {
+                ""
+            }
+
+            try {
+                val reservation = reservationRepository.reserve(bag.id, customerId, quantity, customerName)
+                _uiState.update {
+                    it.copy(isReserving = false, reservation = reservation, quantity = 1)
+                }
+            } catch (e: FirebaseFirestoreException) {
+                // De code zegt waarom het mislukte, zie de throw's in ReservationRepository.reserve.
+                val message = when (e.code) {
+                    FirebaseFirestoreException.Code.FAILED_PRECONDITION -> R.string.error_reserve_not_enough
+                    FirebaseFirestoreException.Code.NOT_FOUND -> R.string.error_reserve_bag_gone
+                    FirebaseFirestoreException.Code.UNAVAILABLE -> R.string.error_no_internet
+                    else -> R.string.error_reserve_failed
+                }
+                _uiState.update { it.copy(isReserving = false, reserveError = message) }
+            } catch (e: FirebaseException) {
+                _uiState.update { it.copy(isReserving = false, reserveError = R.string.error_reserve_failed) }
+            }
+        }
+    }
+
+    // K8 (Mohamed): de klant tikt "OK" in de bevestiging. Hij blijft op het detailscherm.
+    fun onReservationDialogDismiss() {
+        _uiState.update { it.copy(reservation = null) }
     }
 
     private fun showError() {
