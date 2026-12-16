@@ -157,7 +157,9 @@ private fun LoginContent(
             FooterLink(
                 text = stringResource(R.string.login_no_account),
                 linkText = stringResource(R.string.link_register),
-                onClick = onRegisterClick
+                onClick = onRegisterClick,
+                // Niet wisselen van scherm terwijl het inloggen nog bezig is.
+                enabled = !uiState.isLoading
             )
         }
     }

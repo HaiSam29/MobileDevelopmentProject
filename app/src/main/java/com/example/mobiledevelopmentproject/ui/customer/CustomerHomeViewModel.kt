@@ -31,6 +31,9 @@ import org.osmdroid.util.GeoPoint as OsmGeoPoint
 // Om de minuut kijken we opnieuw welke ophaalvensters voorbij zijn.
 private const val TICK_MS = 60_000L
 
+// Zo lang tonen we "laden" nadat het internet terugkomt, als Firestore intussen niets stuurt.
+private const val SERVER_WAIT_MS = 5_000L
+
 private const val METERS_PER_KM = 1000.0
 
 // Eén pakket in de lijst, met de afstand tot de klant.
@@ -69,6 +72,9 @@ class CustomerHomeViewModel(
     // Het lopende volgen van de pakketten, zodat "Opnieuw proberen" het kan herstarten.
     private var bagsJob: Job? = null
 
+    // Het wachten op Firestore nadat het internet terugkwam, zie waitForServer.
+    private var waitJob: Job? = null
+
     init {
         observeBags()
         observeNetwork()
@@ -81,16 +87,33 @@ class CustomerHomeViewModel(
     }
 
     // G1: houdt bij of er internet is. Komt het terug terwijl er niets te zien is (leeg of een fout),
-    // dan laden we vanzelf opnieuw. Staat er al een lijst, dan werkt Firestore die zelf bij.
+    // dan tonen we opnieuw dat we laden. Staat er al een lijst, dan werkt Firestore die zelf bij.
     private fun observeNetwork() {
         viewModelScope.launch {
             networkChecker.observeOnline().collect { online ->
                 val previous = _uiState.value
                 _uiState.update { it.copy(isOffline = !online) }
 
-                val nothingToShow = previous.bags.isEmpty() || previous.error != null
-                if (online && previous.isOffline && nothingToShow) onRetry()
+                if (online && previous.isOffline) {
+                    when {
+                        // Na een fout is de Flow gestopt: opnieuw starten.
+                        previous.error != null -> onRetry()
+                        previous.bags.isEmpty() && !previous.isLoading -> waitForServer()
+                    }
+                }
             }
+        }
+    }
+
+    // De snapshots() lopen nog en sturen de pakketten vanzelf zodra Firestore weer verbonden is.
+    // Dat duurt iets langer dan bij Android zelf: zonder "laden" stond er intussen ten onrechte
+    // "Geen pakketten in de buurt". Komt er niets binnen de tijd, dan zijn er echt geen pakketten.
+    private fun waitForServer() {
+        _uiState.update { it.copy(isLoading = true) }
+        waitJob?.cancel()
+        waitJob = viewModelScope.launch {
+            delay(SERVER_WAIT_MS)
+            _uiState.update { it.copy(isLoading = false) }
         }
     }
 
@@ -106,6 +129,7 @@ class CustomerHomeViewModel(
     private fun observeBags() {
         // Eerst de oude stoppen, anders luisteren er twee tegelijk naar Firestore.
         bagsJob?.cancel()
+        waitJob?.cancel()
         bagsJob = viewModelScope.launch {
             combine(
                 bagRepository.observeAvailableBags(),

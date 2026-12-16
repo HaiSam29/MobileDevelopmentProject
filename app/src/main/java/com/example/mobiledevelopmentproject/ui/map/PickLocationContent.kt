@@ -34,6 +34,7 @@ fun PickLocationContent(
     center: MapPoint,
     zoom: Double,
     permissionDenied: Boolean,
+    isOffline: Boolean,
     onPinPlaced: (MapPoint) -> Unit,
     onPositionChange: (latitude: Double, longitude: Double, zoom: Double) -> Unit,
     onBackClick: () -> Unit,
@@ -58,6 +59,7 @@ fun PickLocationContent(
             )
             PickLocationHeader(
                 permissionDenied = permissionDenied,
+                isOffline = isOffline,
                 onBackClick = onBackClick,
                 modifier = Modifier
                     .align(Alignment.TopCenter)
@@ -74,6 +76,7 @@ fun PickLocationContent(
 @Composable
 private fun PickLocationHeader(
     permissionDenied: Boolean,
+    isOffline: Boolean,
     onBackClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -107,6 +110,14 @@ private fun PickLocationHeader(
                 if (permissionDenied) {
                     Text(
                         text = stringResource(R.string.location_permission_denied),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = WarningText
+                    )
+                }
+                // Zonder internet laadt osmdroid enkel kaartdelen uit zijn cache.
+                if (isOffline) {
+                    Text(
+                        text = stringResource(R.string.map_pin_offline),
                         style = MaterialTheme.typography.bodyMedium,
                         color = WarningText
                     )

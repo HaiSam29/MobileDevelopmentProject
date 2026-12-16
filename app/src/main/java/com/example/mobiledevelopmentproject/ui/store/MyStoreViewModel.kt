@@ -22,6 +22,7 @@ import com.example.mobiledevelopmentproject.data.model.StoreCategory
 import com.example.mobiledevelopmentproject.ui.auth.toErrorMessage
 import com.google.firebase.FirebaseException
 import com.google.firebase.firestore.GeoPoint
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -73,10 +74,14 @@ data class MyStoreUiState(
     val isSaved: Boolean = false
 ) {
     // "Toon op kaart" kan pas als alle drie de adresvelden ingevuld zijn (net als bij opslaan)
-    // en er geen andere opzoeking bezig is.
+    // en er geen andere opzoeking of opslag bezig is.
     val canSearchAddress: Boolean
         get() = street.isNotBlank() && postcode.isNotBlank() && city.isNotBlank() &&
-            !isSearchingAddress && !isLookingUpAddress
+            !isSearchingAddress && !isLookingUpAddress && !isSaving
+
+    // De winkel kon niet geladen worden omdat er geen internet is: het scherm toont NoInternetState.
+    val showNoInternet: Boolean
+        get() = loadError == R.string.error_no_internet
 }
 
 class MyStoreViewModel(
@@ -125,6 +130,13 @@ class MyStoreViewModel(
                 }
             } catch (e: FirebaseException) {
                 _uiState.update { it.copy(isLoadingStore = false, loadError = e.toErrorMessage()) }
+            } catch (e: CancellationException) {
+                // De coroutine wordt gestopt (scherm weg), dat is geen fout.
+                throw e
+            } catch (e: Exception) {
+                // Vangnet, hier en hieronder: een onverwachte fout (bv. een veld met een verkeerd
+                // type in Firestore) geeft een algemene melding in plaats van een crash.
+                _uiState.update { it.copy(isLoadingStore = false, loadError = R.string.error_general) }
             }
         }
     }
@@ -154,6 +166,9 @@ class MyStoreViewModel(
     // Zet de pin en vraagt het adres op. GeocodingRepository kijkt eerst in de cache
     // en houdt zich aan max 1 aanvraag per seconde.
     fun onPinPlaced(point: MapPoint) {
+        // Tijdens het opslaan ligt de pin vast, anders hoort hij niet bij de bewaarde winkel.
+        if (_uiState.value.isSaving) return
+
         _uiState.update {
             it.copy(
                 pin = point,
@@ -188,19 +203,27 @@ class MyStoreViewModel(
                     )
                 }
             } catch (e: GeocodingException) {
-                // De pin blijft staan, de handelaar kan het adres zelf intypen.
-                // De velden worden leeggemaakt: het oude adres hoort niet bij de nieuwe pin.
-                // Zo vangt de validatie het op als de handelaar meteen op Opslaan drukt.
-                _uiState.update {
-                    it.copy(
-                        street = "",
-                        postcode = "",
-                        city = "",
-                        isLookingUpAddress = false,
-                        addressLookupError = e.toErrorMessage()
-                    )
-                }
+                showLookupError(e.toErrorMessage())
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                showLookupError(R.string.error_general)
             }
+        }
+    }
+
+    // De pin blijft staan, de handelaar kan het adres zelf intypen.
+    // De velden worden leeggemaakt: het oude adres hoort niet bij de nieuwe pin.
+    // Zo vangt de validatie het op als de handelaar meteen op Opslaan drukt.
+    private fun showLookupError(@StringRes error: Int) {
+        _uiState.update {
+            it.copy(
+                street = "",
+                postcode = "",
+                city = "",
+                isLookingUpAddress = false,
+                addressLookupError = error
+            )
         }
     }
 
@@ -210,7 +233,8 @@ class MyStoreViewModel(
     // en de tekst die de handelaar typte blijft staan zoals hij is.
     fun onShowOnMapClick() {
         // Ook Klaar op het toetsenbord komt hier binnen, daarom hier nog eens controleren.
-        if (_uiState.value.isSearchingAddress || _uiState.value.isLookingUpAddress) return
+        val current = _uiState.value
+        if (current.isSearchingAddress || current.isLookingUpAddress || current.isSaving) return
 
         // Eerst voorloopnullen uit het huisnummer halen, zodat "039" als "39" gezocht en getoond wordt.
         _uiState.update { it.copy(street = cleanStreet(it.street)) }
@@ -254,6 +278,10 @@ class MyStoreViewModel(
                 _uiState.update {
                     it.copy(isSearchingAddress = false, addressSearchError = e.toSearchErrorMessage())
                 }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _uiState.update { it.copy(isSearchingAddress = false, addressSearchError = R.string.error_general) }
             }
         }
     }
@@ -329,6 +357,10 @@ class MyStoreViewModel(
                 }
             } catch (e: FirebaseException) {
                 _uiState.update { it.copy(isSaving = false, saveError = e.toErrorMessage()) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _uiState.update { it.copy(isSaving = false, saveError = R.string.error_general) }
             }
         }
     }

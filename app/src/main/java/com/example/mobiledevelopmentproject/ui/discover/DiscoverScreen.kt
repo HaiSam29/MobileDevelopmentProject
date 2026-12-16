@@ -129,6 +129,7 @@ fun DiscoverScreen(
                     center = mapState.mapCenter,
                     zoom = mapState.mapZoom,
                     permissionDenied = mapState.permissionDenied,
+                    isOffline = mapState.isOffline,
                     onPinPlaced = mapViewModel::onPinPlaced,
                     onPositionChange = mapViewModel::onMapPositionChange,
                     onBackClick = mapViewModel::onPickPinBack,
@@ -145,7 +146,8 @@ fun DiscoverScreen(
                         ApproximateLocationBanner(
                             // Komt het venster niet meer, dan opent dit de app-instellingen.
                             onAllowPreciseClick = permission.onAllowPrecise,
-                            modifier = Modifier.padding(16.dp)
+                            modifier = Modifier.padding(16.dp),
+                            enabled = mapState.mode != LocationMode.LOADING
                         )
                     }
                     // Hier komt de lijst van Mohamed. Uitloggen zit in de kop hierboven.

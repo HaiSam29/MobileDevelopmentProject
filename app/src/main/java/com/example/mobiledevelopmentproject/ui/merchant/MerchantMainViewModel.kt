@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.example.mobiledevelopmentproject.data.AuthRepository
 import com.example.mobiledevelopmentproject.data.StoreRepository
 import com.google.firebase.FirebaseException
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -42,6 +43,11 @@ class MerchantMainViewModel(
         } catch (e: FirebaseException) {
             // Geen crash, bv. zonder internet. "Mijn winkel" toont zelf een fout met
             // "Opnieuw proberen", dus daar zit de handelaar het best.
+            MerchantTab.MY_STORE
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // Vangnet voor een onverwachte fout: ook dan naar "Mijn winkel" in plaats van een crash.
             MerchantTab.MY_STORE
         }
     }

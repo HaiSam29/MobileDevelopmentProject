@@ -27,6 +27,7 @@ import com.example.mobiledevelopmentproject.data.model.Store
 import com.example.mobiledevelopmentproject.data.model.StoreCategory
 import com.google.firebase.FirebaseException
 import com.google.firebase.firestore.FirebaseFirestoreException
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -90,7 +91,11 @@ data class BagDetailUiState(
     // K8 (Mohamed): de zojuist gemaakte reservatie: het scherm toont dan de bevestiging.
     // K9 toont hier later de ophaalcode uit.
     val reservation: Reservation? = null
-)
+) {
+    // Het pakket kon niet geladen worden omdat er geen internet is: het scherm toont NoInternetState.
+    val showNoInternet: Boolean
+        get() = error == R.string.error_no_internet
+}
 
 // ViewModel van het detailscherm van een pakket (K7).
 // Volgt het pakket realtime, zodat "Nog 3 over" meteen bijwerkt als iemand reserveert.
@@ -160,9 +165,14 @@ class BagDetailViewModel(
     private fun observeNetwork() {
         viewModelScope.launch {
             networkChecker.observeOnline().collect { online ->
-                val hadError = _uiState.value.error != null
+                val previous = _uiState.value
                 _uiState.update { it.copy(isOffline = !online) }
-                if (online && hadError) onRetry()
+                if (online && previous.error != null) {
+                    onRetry()
+                } else if (online && previous.addressFailed) {
+                    // Het pakket kwam uit de cache, maar het adres van de winkel lukte niet.
+                    previous.bag?.let { loadStore(it.storeId) }
+                }
             }
         }
     }
@@ -326,6 +336,8 @@ class BagDetailViewModel(
     private fun loadStore(storeId: String) {
         if (storeId == loadedStoreId) return
         loadedStoreId = storeId
+        // Opnieuw "Adres laden…" tonen, ook na een eerdere fout.
+        _uiState.update { it.copy(addressFailed = false) }
         viewModelScope.launch {
             try {
                 val store = storeRepository.getStore(storeId)
@@ -337,8 +349,11 @@ class BagDetailViewModel(
                         addressFailed = store == null
                     )
                 }
-            } catch (e: FirebaseException) {
-                // Bij de volgende snapshot proberen we het opnieuw.
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // Elke fout (Firebase, of een veld met een verkeerd type) geeft "Adres niet beschikbaar".
+                // Bij de volgende snapshot, of als het internet terugkomt, proberen we het opnieuw.
                 loadedStoreId = null
                 _uiState.update { it.copy(addressFailed = true) }
             }
