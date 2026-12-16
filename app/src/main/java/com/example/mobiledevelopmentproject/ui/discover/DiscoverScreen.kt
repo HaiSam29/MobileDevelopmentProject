@@ -51,9 +51,11 @@ fun DiscoverScreen(
     onLoggedOut: () -> Unit,
     // Tik op een pakket in de lijst: naar het detailscherm.
     onBagClick: (bagId: String) -> Unit,
+    // "Naar mijn bestellingen" als er geen internet is: opent de tab Bestellingen.
+    onOrdersClick: () -> Unit,
     viewModel: DiscoverViewModel = viewModel(factory = DiscoverViewModel.Factory),
     // Dezelfde ViewModel als in CustomerHomeScreen (zelfde tab, dus zelfde instantie).
-    homeViewModel: CustomerHomeViewModel = viewModel()
+    homeViewModel: CustomerHomeViewModel = viewModel(factory = CustomerHomeViewModel.Factory)
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val mapState by mapViewModel.uiState.collectAsStateWithLifecycle()
@@ -153,6 +155,7 @@ fun DiscoverScreen(
                             // Nieuw (K3): lege lijst → "Andere locatie kiezen" opent dezelfde pin-kaart als "Wijzig".
                             onChooseOtherLocation = mapViewModel::onChooseOnMap,
                             onBagClick = onBagClick,
+                            onOrdersClick = onOrdersClick,
                             viewModel = homeViewModel
                         )
                     }

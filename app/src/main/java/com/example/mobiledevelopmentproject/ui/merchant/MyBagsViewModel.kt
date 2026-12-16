@@ -2,10 +2,14 @@ package com.example.mobiledevelopmentproject.ui.merchant
 
 import androidx.annotation.StringRes
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.mobiledevelopmentproject.R
 import com.example.mobiledevelopmentproject.data.AuthRepository
 import com.example.mobiledevelopmentproject.data.BagRepository
+import com.example.mobiledevelopmentproject.data.NetworkChecker
 import com.example.mobiledevelopmentproject.data.ReservationRepository
 import com.example.mobiledevelopmentproject.data.model.Bag
 import com.example.mobiledevelopmentproject.data.model.OrderStatus
@@ -44,13 +48,25 @@ data class MyBagsUiState(
     // true tot de eerste lijst van Firestore binnen is.
     val isLoading: Boolean = true,
     val bags: List<MyBagItem> = emptyList(),
+    // true zonder internetverbinding (NetworkChecker).
+    val isOffline: Boolean = false,
     // Waarom het laden mislukte, of null.
     @StringRes val error: Int? = null
-)
+) {
+    // G1: geen internet en niets om te tonen. Een lege lijst zegt dan niets over wat er echt
+    // in Firestore staat, dus het scherm mag niet "Nog geen pakketten" tonen.
+    val showNoInternet: Boolean
+        get() = isOffline && !isLoading && bags.isEmpty()
+
+    // G1: geen internet, maar wel pakketten uit de cache van Firestore.
+    val showOfflineBanner: Boolean
+        get() = isOffline && bags.isNotEmpty()
+}
 
 // ViewModel van "Mijn pakketten" (H5): de eigen pakketten met hun reservaties.
 // De lijst zit hier en niet in het scherm, dus ze blijft bij een rotatie (G2).
 class MyBagsViewModel(
+    private val networkChecker: NetworkChecker,
     private val authRepository: AuthRepository = AuthRepository(),
     private val bagRepository: BagRepository = BagRepository(),
     private val reservationRepository: ReservationRepository = ReservationRepository()
@@ -64,12 +80,27 @@ class MyBagsViewModel(
 
     init {
         observeBags()
+        observeNetwork()
     }
 
     // Knop "Opnieuw proberen" na een fout.
     fun onRetry() {
         _uiState.update { it.copy(isLoading = true, error = null) }
         observeBags()
+    }
+
+    // G1: houdt bij of er internet is. Komt het terug terwijl er niets te zien is (leeg of een fout),
+    // dan laden we vanzelf opnieuw. Staat er al een lijst, dan werkt Firestore die zelf bij.
+    private fun observeNetwork() {
+        viewModelScope.launch {
+            networkChecker.observeOnline().collect { online ->
+                val previous = _uiState.value
+                _uiState.update { it.copy(isOffline = !online) }
+
+                val nothingToShow = previous.bags.isEmpty() || previous.error != null
+                if (online && previous.isOffline && nothingToShow) onRetry()
+            }
+        }
     }
 
     // H5, realtime: twee snapshots(), één op de pakketten en één op de reservaties.
@@ -154,6 +185,16 @@ class MyBagsViewModel(
         while (true) {
             emit(System.currentTimeMillis())
             delay(TICK_MS)
+        }
+    }
+
+    companion object {
+        // NetworkChecker heeft een Context nodig: de Application, die leeft even lang als de app.
+        val Factory: ViewModelProvider.Factory = viewModelFactory {
+            initializer {
+                val application = checkNotNull(this[ViewModelProvider.AndroidViewModelFactory.APPLICATION_KEY])
+                MyBagsViewModel(NetworkChecker(application))
+            }
         }
     }
 }

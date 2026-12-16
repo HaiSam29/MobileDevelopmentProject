@@ -58,6 +58,7 @@ import com.example.mobiledevelopmentproject.R
 import com.example.mobiledevelopmentproject.data.model.Bag
 import com.example.mobiledevelopmentproject.data.model.MapPoint
 import com.example.mobiledevelopmentproject.data.model.Reservation
+import com.example.mobiledevelopmentproject.ui.common.OfflineBanner
 import com.example.mobiledevelopmentproject.ui.common.formatDate
 import com.example.mobiledevelopmentproject.ui.common.formatDistance
 import com.example.mobiledevelopmentproject.ui.common.formatPrice
@@ -224,7 +225,7 @@ private fun BagInfo(state: BagDetailUiState, bag: Bag) {
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         if (state.isOffline) {
-            OfflineBanner()
+            OfflineBanner(text = stringResource(R.string.bag_detail_offline))
         }
         state.unavailableReason?.let { reason ->
             UnavailableBanner(messageRes = reason.message)
@@ -423,33 +424,6 @@ private fun UnavailableBanner(@StringRes messageRes: Int) {
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.error
-            )
-        }
-    }
-}
-
-// Geen internet: wat je ziet komt uit de cache en is misschien niet meer actueel.
-@Composable
-private fun OfflineBanner() {
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = CardShape,
-        color = WarningBackground
-    ) {
-        Row(
-            modifier = Modifier.padding(12.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Icon(
-                painter = painterResource(R.drawable.ic_info),
-                contentDescription = null,
-                tint = WarningText
-            )
-            Spacer(modifier = Modifier.width(12.dp))
-            Text(
-                text = stringResource(R.string.bag_detail_offline),
-                style = MaterialTheme.typography.bodyMedium,
-                color = WarningText
             )
         }
     }

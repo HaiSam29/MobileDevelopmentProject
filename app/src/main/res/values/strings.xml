@@ -139,6 +139,13 @@
     <string name="bags_empty_text">Er zijn nu geen beschikbare pakketten. Kijk later nog eens of kies een andere locatie.</string>
     <string name="button_other_location">Andere locatie kiezen</string>
 
+    <!-- Geen internet (G1): Ontdekken en Mijn pakketten -->
+    <string name="no_internet_title">Geen internetverbinding</string>
+    <string name="bags_no_internet_text">We kunnen geen pakketten laden. Je bestellingen kan je wel nog bekijken.</string>
+    <string name="button_to_orders">Naar mijn bestellingen</string>
+    <string name="bags_offline">Geen internet. Je ziet de laatst bekende pakketten, die kunnen veranderd zijn.</string>
+    <string name="my_bags_no_internet_text">We kunnen je pakketten niet laden. Controleer je verbinding en probeer het opnieuw.</string>
+
     <!-- Kaart met winkels (K4) -->
     <plurals name="map_store_count">
         <item quantity="one">%d winkel</item>

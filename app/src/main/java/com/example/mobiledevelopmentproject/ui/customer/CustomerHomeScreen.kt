@@ -1,14 +1,10 @@
 package com.example.mobiledevelopmentproject.ui.customer
 
 import androidx.annotation.StringRes
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -16,11 +12,9 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -28,18 +22,17 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.mobiledevelopmentproject.R
-import com.example.mobiledevelopmentproject.ui.theme.MobileDevelopmentProjectTheme
+import com.example.mobiledevelopmentproject.ui.common.EmptyState
+import com.example.mobiledevelopmentproject.ui.common.NoInternetState
+import com.example.mobiledevelopmentproject.ui.common.OfflineBanner
 
 private const val SKELETON_COUNT = 4
 
@@ -57,7 +50,9 @@ fun CustomerHomeScreen(
     onChooseOtherLocation: () -> Unit,
     // Tik op een pakket: later naar het detailscherm (K7, mijn teamgenoot koppelt dit).
     onBagClick: (bagId: String) -> Unit = {},
-    viewModel: CustomerHomeViewModel = viewModel()
+    // "Naar mijn bestellingen" bij geen internet: opent de tab Bestellingen.
+    onOrdersClick: () -> Unit = {},
+    viewModel: CustomerHomeViewModel = viewModel(factory = CustomerHomeViewModel.Factory)
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     // Bewaart de scrollpositie, ook bij een rotatie.
@@ -69,24 +64,45 @@ fun CustomerHomeScreen(
             .padding(innerPadding)
         val error = uiState.error
 
-        // Precies één van de vier: laden, fout, leeg of de lijst.
+        // Precies één van de vijf: laden, geen internet, fout, leeg of de lijst.
         when {
             uiState.isLoading -> LoadingBagsContent(modifier = contentModifier)
+            uiState.showNoInternet -> NoInternetState(
+                title = stringResource(R.string.no_internet_title),
+                text = stringResource(R.string.bags_no_internet_text),
+                retryText = stringResource(R.string.button_retry),
+                onRetryClick = viewModel::onRetry,
+                modifier = contentModifier,
+                secondaryButtonText = stringResource(R.string.button_to_orders),
+                onSecondaryButtonClick = onOrdersClick
+            )
             error != null -> ErrorContent(
                 messageRes = error,
                 onRetryClick = viewModel::onRetry,
                 modifier = contentModifier
             )
-            uiState.bags.isEmpty() -> EmptyBagsContent(
-                onChooseOtherLocation = onChooseOtherLocation,
-                modifier = contentModifier
+            uiState.bags.isEmpty() -> EmptyState(
+                icon = R.drawable.ic_bag,
+                title = stringResource(R.string.bags_empty_title),
+                text = stringResource(R.string.bags_empty_text),
+                modifier = contentModifier,
+                buttonText = stringResource(R.string.button_other_location),
+                onButtonClick = onChooseOtherLocation
             )
-            else -> BagList(
-                bags = uiState.bags,
-                listState = listState,
-                onBagClick = onBagClick,
-                modifier = contentModifier
-            )
+            else -> Column(modifier = contentModifier) {
+                if (uiState.showOfflineBanner) {
+                    OfflineBanner(
+                        text = stringResource(R.string.bags_offline),
+                        modifier = Modifier.padding(start = 16.dp, top = 16.dp, end = 16.dp)
+                    )
+                }
+                BagList(
+                    bags = uiState.bags,
+                    listState = listState,
+                    onBagClick = onBagClick,
+                    modifier = Modifier.weight(1f)
+                )
+            }
         }
     }
 }
@@ -159,63 +175,5 @@ private fun ErrorContent(
         Button(onClick = onRetryClick, shape = RoundedCornerShape(16.dp)) {
             Text(text = stringResource(R.string.button_retry), fontWeight = FontWeight.SemiBold)
         }
-    }
-}
-
-// Geen pakketten (scherm 15): uitleg en een knop om een andere locatie te kiezen.
-@Composable
-private fun EmptyBagsContent(onChooseOtherLocation: () -> Unit, modifier: Modifier = Modifier) {
-    Column(
-        // verticalScroll: op een liggend scherm past dit niet altijd.
-        modifier = modifier
-            .verticalScroll(rememberScrollState())
-            .padding(24.dp),
-        verticalArrangement = Arrangement.Center,
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Box(
-            modifier = Modifier
-                .size(96.dp)
-                .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.primaryContainer),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                painter = painterResource(R.drawable.ic_bag),
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(40.dp)
-            )
-        }
-        Spacer(modifier = Modifier.height(20.dp))
-        Text(
-            text = stringResource(R.string.bags_empty_title),
-            style = MaterialTheme.typography.titleLarge,
-            fontWeight = FontWeight.Bold,
-            textAlign = TextAlign.Center
-        )
-        Spacer(modifier = Modifier.height(12.dp))
-        Text(
-            text = stringResource(R.string.bags_empty_text),
-            style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center
-        )
-        Spacer(modifier = Modifier.height(24.dp))
-        Button(
-            onClick = onChooseOtherLocation,
-            modifier = Modifier.height(50.dp),
-            shape = RoundedCornerShape(16.dp)
-        ) {
-            Text(text = stringResource(R.string.button_other_location), fontWeight = FontWeight.SemiBold)
-        }
-    }
-}
-
-@Preview(showBackground = true)
-@Composable
-private fun EmptyBagsContentPreview() {
-    MobileDevelopmentProjectTheme {
-        EmptyBagsContent(onChooseOtherLocation = {})
     }
 }

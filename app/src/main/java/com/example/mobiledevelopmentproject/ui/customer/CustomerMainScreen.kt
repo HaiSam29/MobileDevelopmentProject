@@ -91,6 +91,7 @@ fun CustomerMainScreen(
                     mapViewModel = mapViewModel,
                     onLoggedOut = onLoggedOut,
                     onBagClick = onBagClick,
+                    onOrdersClick = { tabNavController.navigateToTab(CustomerTab.ORDERS) },
                     viewModel = discoverViewModel
                 )
             }
