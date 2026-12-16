@@ -63,6 +63,7 @@ import com.example.mobiledevelopmentproject.ui.common.formatDistance
 import com.example.mobiledevelopmentproject.ui.common.formatPrice
 import com.example.mobiledevelopmentproject.ui.common.formatTime
 import com.example.mobiledevelopmentproject.ui.common.isToday
+import com.example.mobiledevelopmentproject.ui.common.PickupCodeBox // K9 (Mohamed)
 import com.example.mobiledevelopmentproject.ui.map.OsmMap
 import com.example.mobiledevelopmentproject.ui.map.showStoreMarker
 import com.example.mobiledevelopmentproject.ui.theme.FavoriteHeart
@@ -533,7 +534,7 @@ private fun ReserveBar(
 // K8 (Mohamed): bevestiging na het reserveren. "Je hebt 2× Verrassingspakket brood gereserveerd bij
 // Bakkerij Het Korenaar. Haal het op vandaag tussen 17:00 en 18:30."
 // De gegevens komen uit de Reservation (een kopie van het moment van reserveren), niet uit het pakket.
-// K9 voegt hier later de ophaalcode (reservation.pickupCode) toe.
+// K9 (Mohamed): onder de zin staat nu de ophaalcode (PickupCodeBox uit ui/common) en een hint naar Bestellingen.
 @Composable
 private fun ReservationDialog(reservation: Reservation, onDismiss: () -> Unit) {
     val start = reservation.pickupStart.toDate()
@@ -561,7 +562,25 @@ private fun ReservationDialog(reservation: Reservation, onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(text = stringResource(R.string.reserve_success_title)) },
-        text = { Text(text = text) },
+        text = {
+            // K9 (Mohamed): zin + codevakje + hint. verticalScroll: op een liggend scherm past het niet altijd.
+            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                Text(text = text)
+                // K9 (Mohamed): een lege code zou niet mogen, maar oude testdata kan het hebben.
+                // Dan geen leeg vakje en geen hint tonen.
+                if (reservation.pickupCode.isNotBlank()) {
+                    Spacer(modifier = Modifier.height(16.dp))
+                    PickupCodeBox(code = reservation.pickupCode)
+                    Spacer(modifier = Modifier.height(8.dp))
+                    // K9 (Mohamed): Bestellingen komt pas in K10, maar dan klopt deze tekst meteen.
+                    Text(
+                        text = stringResource(R.string.reserve_success_code_hint),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        },
         confirmButton = {
             TextButton(onClick = onDismiss) {
                 Text(text = stringResource(R.string.button_ok))

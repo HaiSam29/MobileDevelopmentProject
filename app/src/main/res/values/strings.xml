@@ -183,6 +183,11 @@
     <string name="reserve_success_text_date">Je hebt %1$d× %2$s gereserveerd bij %3$s. Haal het op op %4$s tussen %5$s en %6$s.</string>
     <string name="content_description_reserving">Bezig met reserveren</string>
 
+    <!-- Ophaalcode (K9) -->
+    <string name="pickup_code_label">Toon deze code in de winkel</string>
+    <string name="reserve_success_code_hint">Je vindt deze code ook terug bij Bestellingen.</string>
+    <string name="content_description_pickup_code">Ophaalcode: %1$s</string>
+
     <!-- Categorieën van een winkel -->
     <string name="category_bakery">Bakker</string>
     <string name="category_supermarket">Supermarkt</string>
