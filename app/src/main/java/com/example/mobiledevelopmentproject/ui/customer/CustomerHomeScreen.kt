@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -64,29 +65,58 @@ fun CustomerHomeScreen(
     val listState = rememberLazyListState()
 
     Scaffold(containerColor = MaterialTheme.colorScheme.surfaceVariant) { innerPadding ->
-        val contentModifier = Modifier
-            .fillMaxSize()
-            .padding(innerPadding)
         val error = uiState.error
 
-        // Precies één van de vier: laden, fout, leeg of de lijst.
-        when {
-            uiState.isLoading -> LoadingBagsContent(modifier = contentModifier)
-            error != null -> ErrorContent(
-                messageRes = error,
-                onRetryClick = viewModel::onRetry,
-                modifier = contentModifier
-            )
-            uiState.bags.isEmpty() -> EmptyBagsContent(
-                onChooseOtherLocation = onChooseOtherLocation,
-                modifier = contentModifier
-            )
-            else -> BagList(
-                bags = uiState.bags,
-                listState = listState,
-                onBagClick = onBagClick,
-                modifier = contentModifier
-            )
+        // K6 (Mohamed): een Column, met bovenaan de slider en daaronder de rest.
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+        ) {
+            // K6 (Mohamed): de slider enkel als er iets te filteren valt: niet tijdens het laden
+            // en niet bij een fout. Hij staat buiten de lijst, dus hij scrolt niet mee.
+            if (!uiState.isLoading && error == null) {
+                DistanceFilter(
+                    step = uiState.distanceStep,
+                    onStepChange = viewModel::onDistanceStepChange
+                )
+            }
+
+            // K6 (Mohamed): weight(1f) = de rest van de hoogte, onder de slider.
+            val contentModifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+
+            // Precies één van de vijf: laden, fout, leeg, leeg binnen de grens of de lijst.
+            when {
+                uiState.isLoading -> LoadingBagsContent(modifier = contentModifier)
+                error != null -> ErrorContent(
+                    messageRes = error,
+                    onRetryClick = viewModel::onRetry,
+                    modifier = contentModifier
+                )
+                // Nergens pakketten (scherm 15).
+                uiState.totalAvailable == 0 -> EmptyBagsContent(
+                    onChooseOtherLocation = onChooseOtherLocation,
+                    modifier = contentModifier
+                )
+                // K6 (Mohamed): er zijn wel pakketten, maar allemaal buiten de grens.
+                uiState.bags.isEmpty() -> EmptyInRangeContent(
+                    // Hier is maxDistanceKm nooit null: bij "Alles" is bags even groot als totalAvailable.
+                    maxDistanceKm = uiState.maxDistanceKm ?: 0,
+                    onShowAllClick = {
+                        viewModel.onDistanceStepChange(DISTANCE_STEPS_KM.lastIndex)
+                    },
+                    modifier = contentModifier
+                )
+                else -> BagList(
+                    bags = uiState.bags,
+                    maxDistanceKm = uiState.maxDistanceKm,
+                    listState = listState,
+                    onBagClick = onBagClick,
+                    modifier = contentModifier
+                )
+            }
         }
     }
 }
@@ -94,6 +124,8 @@ fun CustomerHomeScreen(
 @Composable
 private fun BagList(
     bags: List<NearbyBag>,
+    // K6 (Mohamed): de grens van de slider, null = "Alles".
+    maxDistanceKm: Int?,
     listState: LazyListState,
     onBagClick: (bagId: String) -> Unit,
     modifier: Modifier = Modifier
@@ -106,9 +138,15 @@ private fun BagList(
         verticalArrangement = CardSpacing
     ) {
         item {
+            // Eerste bags.size kiest enkelvoud of meervoud, de tweede vult het getal in.
+            // K6 (Mohamed): met een grens staat die er ook in: "3 pakketten binnen 10 km · ...".
+            val countText = if (maxDistanceKm == null) {
+                pluralStringResource(R.plurals.bags_count_sorted, bags.size, bags.size)
+            } else {
+                pluralStringResource(R.plurals.bags_count_within, bags.size, bags.size, maxDistanceKm)
+            }
             Text(
-                // Eerste bags.size kiest enkelvoud of meervoud, de tweede vult het getal in.
-                text = pluralStringResource(R.plurals.bags_count_sorted, bags.size, bags.size),
+                text = countText,
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -173,20 +211,7 @@ private fun EmptyBagsContent(onChooseOtherLocation: () -> Unit, modifier: Modifi
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Box(
-            modifier = Modifier
-                .size(96.dp)
-                .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.primaryContainer),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                painter = painterResource(R.drawable.ic_bag),
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(40.dp)
-            )
-        }
+        EmptyIcon()
         Spacer(modifier = Modifier.height(20.dp))
         Text(
             text = stringResource(R.string.bags_empty_title),
@@ -212,10 +237,80 @@ private fun EmptyBagsContent(onChooseOtherLocation: () -> Unit, modifier: Modifi
     }
 }
 
+// K6 (Mohamed): wel pakketten, maar niet binnen de gekozen afstand. Zelfde stijl als EmptyBagsContent.
+@Composable
+private fun EmptyInRangeContent(
+    maxDistanceKm: Int,
+    onShowAllClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        // verticalScroll: op een liggend scherm past dit niet altijd.
+        modifier = modifier
+            .verticalScroll(rememberScrollState())
+            .padding(24.dp),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        EmptyIcon()
+        Spacer(modifier = Modifier.height(20.dp))
+        Text(
+            text = stringResource(R.string.bags_empty_in_range_title, maxDistanceKm),
+            style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.Bold,
+            textAlign = TextAlign.Center
+        )
+        Spacer(modifier = Modifier.height(12.dp))
+        Text(
+            text = stringResource(R.string.bags_empty_in_range_text),
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center
+        )
+        Spacer(modifier = Modifier.height(24.dp))
+        Button(
+            onClick = onShowAllClick,
+            modifier = Modifier.height(50.dp),
+            shape = RoundedCornerShape(16.dp)
+        ) {
+            Text(text = stringResource(R.string.button_show_all_bags), fontWeight = FontWeight.SemiBold)
+        }
+    }
+}
+
+// K6 (Mohamed): het tasje in een groene cirkel, gedeeld door de twee lege toestanden.
+// Zo staat dezelfde code er niet twee keer, en zien beide schermen er gegarandeerd hetzelfde uit.
+@Composable
+private fun EmptyIcon() {
+    Box(
+        modifier = Modifier
+            .size(96.dp)
+            .clip(CircleShape)
+            .background(MaterialTheme.colorScheme.primaryContainer),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            painter = painterResource(R.drawable.ic_bag),
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(40.dp)
+        )
+    }
+}
+
 @Preview(showBackground = true)
 @Composable
 private fun EmptyBagsContentPreview() {
     MobileDevelopmentProjectTheme {
         EmptyBagsContent(onChooseOtherLocation = {})
+    }
+}
+
+// K6 (Mohamed): voorbeeld met een grens van 5 km.
+@Preview(showBackground = true)
+@Composable
+private fun EmptyInRangeContentPreview() {
+    MobileDevelopmentProjectTheme {
+        EmptyInRangeContent(maxDistanceKm = 5, onShowAllClick = {})
     }
 }

@@ -139,6 +139,18 @@
     <string name="bags_empty_text">Er zijn nu geen beschikbare pakketten. Kijk later nog eens of kies een andere locatie.</string>
     <string name="button_other_location">Andere locatie kiezen</string>
 
+    <!-- Filter op afstand (K6) -->
+    <string name="distance_filter_label">Maximale afstand</string>
+    <string name="distance_filter_value_km">%1$d km</string>
+    <string name="distance_filter_all">Alles</string>
+    <plurals name="bags_count_within">
+        <item quantity="one">%1$d pakket binnen %2$d km · gesorteerd op afstand</item>
+        <item quantity="other">%1$d pakketten binnen %2$d km · gesorteerd op afstand</item>
+    </plurals>
+    <string name="bags_empty_in_range_title">Geen pakketten binnen %1$d km</string>
+    <string name="bags_empty_in_range_text">Er zijn wel pakketten verder weg. Schuif de slider verder of toon alles.</string>
+    <string name="button_show_all_bags">Toon alle pakketten</string>
+
     <!-- Kaart met winkels (K4) -->
     <plurals name="map_store_count">
         <item quantity="one">%d winkel</item>

@@ -29,15 +29,35 @@ private const val TICK_MS = 60_000L
 
 private const val METERS_PER_KM = 1000.0
 
+// K6 (Mohamed): de stappen van de slider in km. null = geen grens ("Alles").
+val DISTANCE_STEPS_KM: List<Int?> = listOf(1, 5, 10, 20, null)
+// Standaard "Alles", zodat de lijst eerst alle beschikbare pakketten toont (K3).
+private val DEFAULT_DISTANCE_STEP = DISTANCE_STEPS_KM.lastIndex
+
 // Eén pakket in de lijst, met de afstand tot de klant.
 data class NearbyBag(val bag: Bag, val distanceKm: Double)
+
+// K6 (Mohamed): wat combine teruggeeft: de gekozen stap en grens, de volledige lijst en de gefilterde lijst.
+private data class FilteredBags(
+    val step: Int,
+    val maxKm: Int?,
+    val all: List<NearbyBag>,
+    val inRange: List<NearbyBag>
+)
 
 data class CustomerHomeUiState(
     // true tot de eerste lijst van Firestore binnen is: het scherm toont dan skeleton-kaarten.
     val isLoading: Boolean = true,
     val bags: List<NearbyBag> = emptyList(),
     // Waarom het laden mislukte, of null.
-    @StringRes val error: Int? = null
+    @StringRes val error: Int? = null,
+    // K6 (Mohamed): de gekozen stap van de slider, een index in DISTANCE_STEPS_KM.
+    val distanceStep: Int = DEFAULT_DISTANCE_STEP,
+    // K6 (Mohamed): de grens in km die bij die stap hoort, null = "Alles". Handig voor de teksten.
+    val maxDistanceKm: Int? = null,
+    // K6 (Mohamed): hoeveel pakketten er zonder filter zijn. Zo ziet het scherm het verschil
+    // tussen "nergens pakketten" en "wel pakketten, maar niet binnen de grens".
+    val totalAvailable: Int = 0
 )
 
 // ViewModel van de lijst op Ontdekken: beschikbare pakketten, gesorteerd op afstand (K3),
@@ -53,11 +73,21 @@ class CustomerHomeViewModel(
     // Het lopende volgen van de pakketten, zodat "Opnieuw proberen" het kan herstarten.
     private var bagsJob: Job? = null
 
+    // K6 (Mohamed): de gekozen stap van de slider. Een Flow, zodat combine opnieuw rekent als ze verandert.
+    // Ze zit in de ViewModel, en die blijft bestaan bij een rotatie: de keuze blijft dus bewaard.
+    private val distanceStep = MutableStateFlow(DEFAULT_DISTANCE_STEP)
+
     init {
         observeBags()
     }
 
+    // K6 (Mohamed): de klant schuift de slider. coerceIn houdt de index binnen de lijst met stappen.
+    fun onDistanceStepChange(step: Int) {
+        distanceStep.value = step.coerceIn(0, DISTANCE_STEPS_KM.lastIndex)
+    }
+
     // Knop "Opnieuw proberen" na een fout.
+    // K6 (Mohamed): distanceStep wordt hier niet aangeraakt, dus de gekozen afstand blijft.
     fun onRetry() {
         _uiState.update { it.copy(isLoading = true, error = null) }
         observeBags()
@@ -72,6 +102,9 @@ class CustomerHomeViewModel(
     // K5, realtime: snapshots() in BagRepository stuurt een nieuwe lijst telkens een pakket in
     // Firestore verandert (nieuw pakket, iemand reserveert en quantityLeft daalt, uitverkocht).
     // combine rekent opnieuw als óf de pakketten, óf de locatie, óf de minuut verandert.
+    // K6 (Mohamed): en ook als de klant de slider verschuift (vierde Flow). combine met
+    // een lambda kan tot 5 Flows aan. Firestore wordt daarbij niet opnieuw gevraagd:
+    // de laatste lijst pakketten zit al in combine, enkel het filter rekent opnieuw.
     private fun observeBags() {
         // Eerst de oude stoppen, anders luisteren er twee tegelijk naar Firestore.
         bagsJob?.cancel()
@@ -79,9 +112,13 @@ class CustomerHomeViewModel(
             combine(
                 bagRepository.observeAvailableBags(),
                 ChosenLocationRepository.location,
-                minuteTicker()
-            ) { bags, location, now ->
-                toNearbyBags(bags, location, now)
+                minuteTicker(),
+                distanceStep
+            ) { bags, location, now, step ->
+                // K6 (Mohamed): eerst de volledige gesorteerde lijst, daarna het filter op afstand.
+                val all = toNearbyBags(bags, location, now)
+                val maxKm = DISTANCE_STEPS_KM[step]
+                FilteredBags(step, maxKm, all, filterByDistance(all, maxKm))
             }
                 // Een fout van Firestore (bv. geen toegang door de security rules) stopt de Flow:
                 // daarna komt er niets meer binnen. Daarom start "Opnieuw proberen" alles opnieuw.
@@ -90,9 +127,17 @@ class CustomerHomeViewModel(
                         it.copy(isLoading = false, error = R.string.error_bags_load_failed)
                     }
                 }
-                .collect { nearbyBags ->
+                .collect { result ->
                     _uiState.update {
-                        it.copy(isLoading = false, bags = nearbyBags, error = null)
+                        it.copy(
+                            isLoading = false,
+                            bags = result.inRange,
+                            error = null,
+                            // K6 (Mohamed): de slider, de grens en het aantal zonder filter.
+                            distanceStep = result.step,
+                            maxDistanceKm = result.maxKm,
+                            totalAvailable = result.all.size
+                        )
                     }
                 }
         }
@@ -117,6 +162,12 @@ class CustomerHomeViewModel(
                 NearbyBag(bag, customerPoint.distanceToAsDouble(bagPoint) / METERS_PER_KM)
             }
             .sortedBy { it.distanceKm }
+    }
+
+    // K6 (Mohamed): enkel de pakketten binnen maxKm. null = "Alles", dan blijft de lijst zoals ze is.
+    // De lijst is al gesorteerd, en filter behoudt de volgorde: dus nog altijd op afstand.
+    private fun filterByDistance(all: List<NearbyBag>, maxKm: Int?): List<NearbyBag> {
+        return if (maxKm == null) all else all.filter { it.distanceKm <= maxKm }
     }
 
     // Geeft meteen het huidige tijdstip, en daarna elke minuut opnieuw.
