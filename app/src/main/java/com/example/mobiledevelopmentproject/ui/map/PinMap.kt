@@ -13,6 +13,7 @@ import com.example.mobiledevelopmentproject.R
 import com.example.mobiledevelopmentproject.data.model.MapPoint
 import org.osmdroid.events.MapEventsReceiver
 import org.osmdroid.util.GeoPoint
+import org.osmdroid.views.CustomZoomButtonsDisplay
 import org.osmdroid.views.MapView
 import org.osmdroid.views.overlay.MapEventsOverlay
 import org.osmdroid.views.overlay.Marker
@@ -21,7 +22,8 @@ import org.osmdroid.views.overlay.Marker
 private const val PIN_MARKER_ID = "pin"
 
 // Zo ver blijft de punt van de pin van de bovenrand: de hoogte van ic_pin_marker (44 dp) en wat ruimte.
-private val PIN_SPACE_TOP = 52.dp
+// internal: MapScreen houdt dezelfde ruimte vrij boven een gekozen pin.
+internal val PIN_SPACE_TOP = 52.dp
 // En van de andere randen: de halve breedte van de pin en wat ruimte.
 private val PIN_SPACE = 24.dp
 
@@ -71,6 +73,13 @@ fun PinMap(
                 addTapListener(mapView) { currentOnPinPlaced(it) }
                 keepTouchesInMap(mapView)
             }
+            // De zoomknoppen van osmdroid rechts in het midden, zoals op de Kaart-tab:
+            // onderaan vielen ze achter de uitleg "Tik op de kaart of versleep de pin".
+            mapView.zoomController.display.setPositions(
+                false,
+                CustomZoomButtonsDisplay.HorizontalPosition.RIGHT,
+                CustomZoomButtonsDisplay.VerticalPosition.CENTER
+            )
             showPin(mapView, pin, isDraggable = enabled) { currentOnPinPlaced(it) }
             if (recenterRequest != recenter.handled) {
                 recenter.handled = recenterRequest

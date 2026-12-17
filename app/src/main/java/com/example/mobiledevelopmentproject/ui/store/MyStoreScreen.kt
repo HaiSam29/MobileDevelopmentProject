@@ -73,6 +73,7 @@ import com.example.mobiledevelopmentproject.ui.auth.ErrorMessage
 import com.example.mobiledevelopmentproject.ui.auth.LabeledTextField
 import com.example.mobiledevelopmentproject.ui.auth.LoadingButton
 import com.example.mobiledevelopmentproject.ui.auth.neutralFocus
+import com.example.mobiledevelopmentproject.ui.auth.scrollToError
 import com.example.mobiledevelopmentproject.ui.common.NoInternetState
 import com.example.mobiledevelopmentproject.ui.discover.LogoutIconButton
 import com.example.mobiledevelopmentproject.ui.map.PinMap
@@ -199,6 +200,13 @@ private fun MyStoreForm(
     // Sluit het toetsenbord na Klaar of een knop, zie neutralFocus.
     val formFocus = remember { FocusRequester() }
 
+    // Scrolt naar dit veld als het de eerste fout heeft, zoals bij Inloggen en Registreren.
+    @Composable
+    fun scrollToField(field: MyStoreField, @StringRes errorRes: Int?): Modifier = scrollToError(
+        errorRes = errorRes.takeIf { uiState.firstErrorField == field },
+        request = uiState.scrollToErrorRequest
+    )
+
     Column(
         modifier = modifier
             .imePadding()
@@ -212,6 +220,7 @@ private fun MyStoreForm(
             value = uiState.name,
             onValueChange = viewModel::onNameChange,
             placeholder = stringResource(R.string.hint_store_name),
+            modifier = scrollToField(MyStoreField.NAME, uiState.nameError),
             errorRes = uiState.nameError,
             keyboardOptions = KeyboardOptions(
                 capitalization = KeyboardCapitalization.Words,
@@ -223,7 +232,8 @@ private fun MyStoreForm(
         CategoryDropdown(
             selected = uiState.category,
             onSelect = viewModel::onCategoryChange,
-            errorRes = uiState.categoryError
+            errorRes = uiState.categoryError,
+            modifier = scrollToField(MyStoreField.CATEGORY, uiState.categoryError)
         )
         Spacer(modifier = Modifier.height(16.dp))
 
@@ -232,7 +242,10 @@ private fun MyStoreForm(
         LocationMap(uiState = uiState, viewModel = viewModel)
         if (uiState.locationError != null) {
             Spacer(modifier = Modifier.height(6.dp))
-            ErrorMessage(messageRes = uiState.locationError)
+            ErrorMessage(
+                messageRes = uiState.locationError,
+                modifier = scrollToField(MyStoreField.LOCATION, uiState.locationError)
+            )
         }
         Spacer(modifier = Modifier.height(8.dp))
         AddressStatus(uiState = uiState)
@@ -243,6 +256,7 @@ private fun MyStoreForm(
             value = uiState.street,
             onValueChange = viewModel::onStreetChange,
             placeholder = stringResource(R.string.hint_street),
+            modifier = scrollToField(MyStoreField.STREET, uiState.streetError),
             errorRes = uiState.streetError,
             keyboardOptions = KeyboardOptions(
                 capitalization = KeyboardCapitalization.Words,
@@ -259,6 +273,7 @@ private fun MyStoreForm(
                     value = uiState.postcode,
                     onValueChange = viewModel::onPostcodeChange,
                     placeholder = stringResource(R.string.hint_postcode),
+                    modifier = scrollToField(MyStoreField.POSTCODE, uiState.postcodeError),
                     errorRes = uiState.postcodeError,
                     keyboardOptions = KeyboardOptions(
                         keyboardType = KeyboardType.Number,
@@ -272,6 +287,7 @@ private fun MyStoreForm(
                     value = uiState.city,
                     onValueChange = viewModel::onCityChange,
                     placeholder = stringResource(R.string.hint_city),
+                    modifier = scrollToField(MyStoreField.CITY, uiState.cityError),
                     errorRes = uiState.cityError,
                     keyboardOptions = KeyboardOptions(
                         capitalization = KeyboardCapitalization.Words,
@@ -301,7 +317,10 @@ private fun MyStoreForm(
         Spacer(modifier = Modifier.height(24.dp))
 
         if (uiState.saveError != null) {
-            ErrorMessage(messageRes = uiState.saveError)
+            ErrorMessage(
+                messageRes = uiState.saveError,
+                modifier = scrollToError(uiState.saveError)
+            )
             Spacer(modifier = Modifier.height(12.dp))
         }
 
@@ -331,13 +350,14 @@ private fun FieldLabel(text: String) {
 private fun CategoryDropdown(
     selected: StoreCategory?,
     onSelect: (StoreCategory) -> Unit,
-    @StringRes errorRes: Int?
+    @StringRes errorRes: Int?,
+    modifier: Modifier = Modifier
 ) {
     // Of de lijst open staat is enkel iets van het scherm, daarom niet in de ViewModel.
     // rememberSaveable houdt het bij over een rotatie.
     var expanded by rememberSaveable { mutableStateOf(false) }
 
-    Column(modifier = Modifier.fillMaxWidth()) {
+    Column(modifier = modifier.fillMaxWidth()) {
         FieldLabel(text = stringResource(R.string.label_category))
         Spacer(modifier = Modifier.height(8.dp))
         ExposedDropdownMenuBox(

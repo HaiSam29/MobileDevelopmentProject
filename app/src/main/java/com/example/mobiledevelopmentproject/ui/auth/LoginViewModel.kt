@@ -2,9 +2,13 @@ package com.example.mobiledevelopmentproject.ui.auth
 
 import androidx.annotation.StringRes
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.mobiledevelopmentproject.R
 import com.example.mobiledevelopmentproject.data.AuthRepository
+import com.example.mobiledevelopmentproject.data.NetworkChecker
 import com.google.firebase.FirebaseException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -24,11 +28,30 @@ data class LoginUiState(
 )
 
 class LoginViewModel(
+    private val networkChecker: NetworkChecker,
     private val repository: AuthRepository = AuthRepository()
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(LoginUiState())
     val uiState: StateFlow<LoginUiState> = _uiState.asStateFlow()
+
+    init {
+        observeNetwork()
+    }
+
+    // "Geen internetverbinding" klopt niet meer zodra het internet terug is: dan wissen we die melding.
+    // Andere fouten (bv. een fout wachtwoord) blijven staan.
+    private fun observeNetwork() {
+        viewModelScope.launch {
+            networkChecker.observeOnline().collect { online ->
+                if (online) {
+                    _uiState.update {
+                        if (it.generalError == R.string.error_no_internet) it.copy(generalError = null) else it
+                    }
+                }
+            }
+        }
+    }
 
     fun onEmailChange(email: String) {
         _uiState.update { it.copy(email = email, emailError = null, generalError = null) }
@@ -65,6 +88,16 @@ class LoginViewModel(
             } catch (e: Exception) {
                 // Vangnet: elke andere fout geeft een algemene melding in plaats van een crash.
                 _uiState.update { it.copy(isLoading = false, generalError = R.string.error_general) }
+            }
+        }
+    }
+
+    companion object {
+        // NetworkChecker heeft een Context nodig: de Application, die leeft even lang als de app.
+        val Factory: ViewModelProvider.Factory = viewModelFactory {
+            initializer {
+                val application = checkNotNull(this[ViewModelProvider.AndroidViewModelFactory.APPLICATION_KEY])
+                LoginViewModel(NetworkChecker(application))
             }
         }
     }

@@ -25,7 +25,8 @@ import kotlinx.coroutines.launch
 private const val DEFAULT_ZOOM = 14.0
 
 // Zoom 16 toont een paar straten rond de eigen locatie.
-private const val MY_LOCATION_ZOOM = 16.0
+// internal: MapScreen zoomt ook bij de winkels nooit verder in dan dit.
+internal const val MY_LOCATION_ZOOM = 16.0
 
 // Wat het kaartscherm toont.
 enum class LocationMode {
@@ -190,8 +191,8 @@ class MapViewModel(
     }
 
     // Het scherm wordt (opnieuw) zichtbaar: bij het openen van de tab, na een rotatie,
-    // en als de klant terugkomt uit de app-instellingen.
-    // Is de toestemming intussen veranderd, dan werken we het scherm bij. Anders blijft alles zoals het was.
+    // en als de klant terugkomt uit de instellingen.
+    // Is de toestemming of de locatie van het toestel intussen veranderd, dan werken we het scherm bij. Anders blijft alles zoals het was.
     fun onScreenResumed(canAskAgain: Boolean) {
         val state = _uiState.value
         val chosen = ChosenLocationRepository.location.value
@@ -199,9 +200,15 @@ class MapViewModel(
             state.mode == LocationMode.DENIED_FOREVER ||
             (state.mode == LocationMode.PICK_PIN && state.permissionDenied)
 
+        // De locatie van het toestel stond uit en staat nu weer aan. Enkel bij die fout: bij "niet gevonden"
+        // zou elke rotatie opnieuw beginnen zoeken.
+        val isLocationBackOn = state.mode == LocationMode.UNAVAILABLE &&
+            state.locationError == R.string.error_location_off && locationProvider.isLocationEnabled()
+
         when {
             // Toestemming gegeven in de instellingen: meteen de eigen locatie.
             locationProvider.hasAnyLocation() && waitingForPermission -> fetchMyLocation()
+            locationProvider.hasAnyLocation() && isLocationBackOn -> fetchMyLocation()
             // Van "Bij benadering" naar "Precies" gezet in de instellingen.
             locationProvider.hasPreciseLocation() && chosen?.source == LocationSource.APPROXIMATE -> fetchMyLocation()
             // Na een herstart weet init niet dat het venster niet meer komt: hier wel.

@@ -21,7 +21,7 @@ fun showMyLocation(mapView: MapView, location: MapPoint?) {
     } else {
         if (marker == null) {
             marker = createMyLocationMarker(mapView)
-            mapView.overlays.add(marker)
+            addBelowStoreMarkers(mapView, marker)
         }
         marker.position = GeoPoint(location.latitude, location.longitude)
     }
@@ -62,7 +62,7 @@ fun showChosenPin(mapView: MapView, pin: MapPoint?) {
                 infoWindow = null
                 setOnMarkerClickListener { _, _ -> true }
             }
-            mapView.overlays.add(marker)
+            addBelowStoreMarkers(mapView, marker)
         }
         marker.position = GeoPoint(pin.latitude, pin.longitude)
     }

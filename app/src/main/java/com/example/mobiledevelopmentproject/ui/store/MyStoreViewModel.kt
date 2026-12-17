@@ -33,6 +33,9 @@ import kotlinx.coroutines.launch
 // Zoom 17 toont een paar straten, genoeg om de juiste gevel te kiezen.
 private const val STORE_ZOOM = 17.0
 
+// De velden van het formulier, van boven naar onder.
+enum class MyStoreField { NAME, CATEGORY, LOCATION, STREET, POSTCODE, CITY }
+
 data class MyStoreUiState(
     // Formulier
     val name: String = "",
@@ -64,6 +67,9 @@ data class MyStoreUiState(
     @StringRes val streetError: Int? = null,
     @StringRes val postcodeError: Int? = null,
     @StringRes val cityError: Int? = null,
+    // Verhoogt telkens opslaan niet kan door foute velden. Het scherm scrolt dan naar de eerste fout.
+    // Een teller, zoals recenterRequest: zo werkt ook twee keer na elkaar dezelfde fout.
+    val scrollToErrorRequest: Int = 0,
     // Algemene foutmeldingen
     @StringRes val loadError: Int? = null,
     @StringRes val addressLookupError: Int? = null,
@@ -78,6 +84,18 @@ data class MyStoreUiState(
     val canSearchAddress: Boolean
         get() = street.isNotBlank() && postcode.isNotBlank() && city.isNotBlank() &&
             !isSearchingAddress && !isLookingUpAddress && !isSaving
+
+    // Het bovenste veld met een fout, of null. Naar dat veld scrolt het scherm.
+    val firstErrorField: MyStoreField?
+        get() = when {
+            nameError != null -> MyStoreField.NAME
+            categoryError != null -> MyStoreField.CATEGORY
+            locationError != null -> MyStoreField.LOCATION
+            streetError != null -> MyStoreField.STREET
+            postcodeError != null -> MyStoreField.POSTCODE
+            cityError != null -> MyStoreField.CITY
+            else -> null
+        }
 
     // De winkel kon niet geladen worden omdat er geen internet is: het scherm toont NoInternetState.
     val showNoInternet: Boolean
@@ -110,12 +128,16 @@ class MyStoreViewModel(
         observeNetwork()
     }
 
-    // Is het laden mislukt en komt het internet terug, dan laden we vanzelf opnieuw.
-    // Enkel na een laadfout: dan is er nog geen formulier, dus we overschrijven nooit iets.
+    // Komt het internet terug, dan wissen we de meldingen "Geen internetverbinding".
+    // Is het laden mislukt, dan laden we ook vanzelf opnieuw. Enkel na een laadfout:
+    // dan is er nog geen formulier, dus we overschrijven nooit iets.
     private fun observeNetwork() {
         viewModelScope.launch {
             networkChecker.observeOnline().collect { online ->
-                if (online && _uiState.value.loadError != null) loadStore()
+                if (online) {
+                    _uiState.update { it.withoutNetworkErrors() }
+                    if (_uiState.value.loadError != null) loadStore()
+                }
             }
         }
     }
@@ -318,7 +340,7 @@ class MyStoreViewModel(
 
         val validated = state.validate()
         if (validated.hasFieldErrors()) {
-            _uiState.value = validated
+            _uiState.value = validated.copy(scrollToErrorRequest = state.scrollToErrorRequest + 1)
             return
         }
 
@@ -331,7 +353,8 @@ class MyStoreViewModel(
         // Zonder internet roepen we set() niet aan. Firestore zou de winkel anders in een
         // wachtrij zetten en later toch opslaan, terwijl we "geen internet" gemeld hebben.
         if (!networkChecker.isOnline()) {
-            _uiState.update { it.copy(saveError = R.string.error_no_internet) }
+            // Eerst de andere "Geen internetverbinding" weg, anders staat dezelfde melding er twee keer.
+            _uiState.update { it.withoutNetworkErrors().copy(saveError = R.string.error_no_internet) }
             return
         }
 
@@ -426,6 +449,17 @@ private fun MyStoreUiState.withStore(store: Store): MyStoreUiState {
     )
 }
 
+// Wist "Geen internetverbinding" bij de kaart, bij "Toon op kaart" en bij Opslaan. Andere fouten blijven.
+// loadError hoort hier niet bij: die verdwijnt pas als de winkel echt geladen is.
+private fun MyStoreUiState.withoutNetworkErrors(): MyStoreUiState {
+    fun keepOther(error: Int?): Int? = error.takeIf { it != R.string.error_no_internet }
+    return copy(
+        addressLookupError = keepOther(addressLookupError),
+        addressSearchError = keepOther(addressSearchError),
+        saveError = keepOther(saveError)
+    )
+}
+
 // Zet een foutmelding bij elk verplicht veld dat leeg of ongeldig is.
 private fun MyStoreUiState.validate(): MyStoreUiState = validateAddress().copy(
     nameError = if (name.isBlank()) R.string.error_store_name_required else null,
@@ -448,7 +482,4 @@ private fun MyStoreUiState.hasAddressErrors(): Boolean {
     return listOf(streetError, postcodeError, cityError).any { it != null }
 }
 
-private fun MyStoreUiState.hasFieldErrors(): Boolean {
-    return listOf(nameError, categoryError, locationError, streetError, postcodeError, cityError)
-        .any { it != null }
-}
+private fun MyStoreUiState.hasFieldErrors(): Boolean = firstErrorField != null

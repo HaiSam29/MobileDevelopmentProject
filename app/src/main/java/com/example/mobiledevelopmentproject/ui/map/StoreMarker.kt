@@ -87,6 +87,16 @@ fun showStoreMarkers(
     mapView.invalidate()
 }
 
+// Voegt een marker (blauwe stip of gekozen pin) toe onder de winkels. osmdroid geeft een tik eerst aan
+// de bovenste marker: lag de stip boven een winkel, dan ving ze de tik op die winkel op.
+// Zijn er nog geen winkels, dan komt de marker achteraan: winkels komen er later vanzelf boven.
+fun addBelowStoreMarkers(mapView: MapView, marker: Marker) {
+    val firstStore = mapView.overlays.indexOfFirst {
+        it is Marker && it.id.orEmpty().startsWith(STORE_MARKERS_PREFIX)
+    }
+    if (firstStore == -1) mapView.overlays.add(marker) else mapView.overlays.add(firstStore, marker)
+}
+
 // Een tik op een lege plek van de kaart roept onTap op (bv. om het kaartje te sluiten).
 // Eén keer toevoegen: de listener leest de nieuwste callback via de lambda van de aanroeper.
 fun addMapTapListener(mapView: MapView, onTap: () -> Unit) {

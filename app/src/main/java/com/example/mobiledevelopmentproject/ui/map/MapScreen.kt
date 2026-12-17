@@ -168,8 +168,16 @@ fun MapScreen(
             // De hoogte van de kaartjes die staand over de kaart liggen, in pixels. Liggend blijft dit 0.
             var cardsHeight by remember { mutableIntStateOf(0) }
             val markerSpace = with(LocalDensity.current) { SELECTED_MARKER_SPACE.roundToPx() }
+            // Een pin steekt hoger boven zijn punt uit dan een ronde marker.
+            val extraPinSpace = with(LocalDensity.current) { (PIN_SPACE_TOP - SELECTED_MARKER_SPACE).roundToPx() }
             val buttonsHeight = with(LocalDensity.current) { MAP_BUTTONS_HEIGHT.roundToPx() }
             val visibility = remember { ChangeTracker() }
+            val userMoves = remember { UserMoveDetector(onUserMove = storeViewModel::onMapMovedByUser) }
+
+            // Eén keer per nieuwe kaart, dus ook na een rotatie: opnieuw passend zoomen.
+            LaunchedEffect(Unit) {
+                storeViewModel.onMapCreated()
+            }
 
             // Alle kaartjes onder elkaar: kop, meldingen en het kaartje van de gekozen winkel.
             // Eén keer beschreven, want staand liggen ze óp de kaart en liggend ernaast.
@@ -304,6 +312,7 @@ fun MapScreen(
                             showChosenPin(mapView, uiState.chosenPin)
                             // Winkels: enkel de markers veranderen, de MapView blijft dezelfde.
                             addMapTapListener(mapView, storeViewModel::onMapTap)
+                            userMoves.attachTo(mapView)
                             showStoreMarkers(
                                 mapView = mapView,
                                 stores = storeState.stores,
@@ -311,21 +320,24 @@ fun MapScreen(
                                 onStoreClick = storeViewModel::onStoreClick
                             )
                             uiState.centerOn?.let { point ->
+                                userMoves.onAppMove()
                                 centerMap(mapView, point, uiState.mapZoom)
                                 viewModel.onCentered()
                             }
                             // Na centerOn, want dit bepaalt de uiteindelijke positie: de eerste keer (en na een
-                            // nieuwe pin) de locatie met de dichtste winkels samen in beeld.
+                            // nieuwe pin of een rotatie) de locatie met de dichtste winkels samen in beeld.
                             storeState.showPoints?.let { points ->
                                 // post: pas na de layout, dan kennen we de juiste hoogte van de kaartjes.
                                 mapView.post {
+                                    userMoves.onAppMove()
                                     showAllPoints(
                                         mapView = mapView,
                                         points = points,
-                                        top = cardsHeight,
+                                        top = cardsHeight + if (uiState.chosenPin != null) extraPinSpace else 0,
                                         bottom = if (isLandscape) 0 else buttonsHeight,
                                         margin = markerSpace,
-                                        maxZoom = uiState.mapZoom
+                                        // Niet uiState.mapZoom: dat is na een rotatie de vorige, uitgezoomde stand.
+                                        maxZoom = MY_LOCATION_ZOOM
                                     )
                                 }
                                 storeViewModel.onPointsShown()
@@ -333,7 +345,11 @@ fun MapScreen(
                             // Staat de gekozen marker achter de kaartjes, dan schuift de kaart op.
                             // Enkel bij een nieuwe keuze of andere kaartjes: zelf verschuiven blijft mogelijk.
                             if (visibility.isNew(storeState.selectedStoreId to cardsHeight) && selectedStore != null) {
-                                keepPointVisible(mapView, selectedStore.point, top = cardsHeight + markerSpace, margin = markerSpace)
+                                // post: na een rotatie pas na showAllPoints hierboven.
+                                mapView.post {
+                                    userMoves.onAppMove()
+                                    keepPointVisible(mapView, selectedStore.point, top = cardsHeight + markerSpace, margin = markerSpace)
+                                }
                             }
                         }
                     )
@@ -371,7 +387,11 @@ fun MapScreen(
                         }
                         MyLocationButton(
                             isLoading = uiState.mode == LocationMode.LOADING,
-                            onClick = permission.onAllowLocation
+                            onClick = {
+                                // De klant wil zijn eigen locatie zien: die stand blijft na een rotatie.
+                                storeViewModel.onMapMovedByUser()
+                                permission.onAllowLocation()
+                            }
                         )
                     }
                 }

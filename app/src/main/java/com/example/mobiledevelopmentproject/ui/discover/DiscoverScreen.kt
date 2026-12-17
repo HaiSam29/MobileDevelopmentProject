@@ -102,15 +102,11 @@ fun DiscoverScreen(
                 onLoggedOut()
             }
 
-            // De kop als aparte rij: met een locatie, en op de pin-kaart (daar neemt het kaartje
-            // "Kies je locatie" bovenaan de hele breedte in). In de andere gevallen zonder locatie
-            // staat enkel het uitlogicoon rechtsboven over de inhoud: een rij zou de uitleg
-            // op een liggend scherm te weinig plaats geven.
-            // Liggend op de pin-kaart laten we de kop weg, anders is de kaart te laag om een pin te zetten.
-            // Uitloggen kan dan nog altijd na de pijl terug.
-            val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
-            val showHeaderRow = if (isPicking) !isLandscape else uiState.hasLocation
-            if (showHeaderRow) {
+            // De kop. Op de pin-kaart staat hij vast boven de kaart, met een locatie is hij het eerste
+            // item van de lijst en scrolt hij mee. In de andere gevallen zonder locatie staat enkel
+            // het uitlogicoon rechtsboven over de inhoud: een rij zou de uitleg op een liggend
+            // scherm te weinig plaats geven.
+            val header = @Composable {
                 DiscoverHeader(
                     state = uiState,
                     // Tijdens het kiezen heeft "Wijzig" geen zin.
@@ -120,6 +116,13 @@ fun DiscoverScreen(
                     onRetryClick = viewModel::onRetryCity,
                     onLogoutClick = logout
                 )
+            }
+
+            // Liggend op de pin-kaart laten we de kop weg, anders is de kaart te laag om een pin te zetten.
+            // Uitloggen kan dan nog altijd na de pijl terug.
+            val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+            if (isPicking && !isLandscape) {
+                header()
             }
 
             val contentModifier = Modifier
@@ -142,30 +145,36 @@ fun DiscoverScreen(
                     modifier = contentModifier
                 )
             } else if (uiState.hasLocation) {
-                Column(modifier = contentModifier) {
-                    // De locatie wordt opnieuw opgehaald, bv. na "Precieze locatie toestaan".
-                    if (mapState.mode == LocationMode.LOADING) {
-                        LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-                    }
-                    if (uiState.isApproximate) {
-                        ApproximateLocationBanner(
-                            // Komt het venster niet meer, dan opent dit de app-instellingen.
-                            onAllowPreciseClick = permission.onAllowPrecise,
-                            modifier = Modifier.padding(16.dp),
-                            enabled = mapState.mode != LocationMode.LOADING
-                        )
-                    }
-                    // Hier komt de lijst van Mohamed. Uitloggen zit in de kop hierboven.
-                    Box(modifier = Modifier.weight(1f)) {
-                        CustomerHomeScreen(
-                            name = name,
-                            // Nieuw (K3): lege lijst → "Andere locatie kiezen" opent dezelfde pin-kaart als "Wijzig".
-                            onChooseOtherLocation = mapViewModel::onChooseOnMap,
-                            onBagClick = onBagClick,
-                            onOrdersClick = onOrdersClick,
-                            viewModel = homeViewModel
-                        )
-                    }
+                // Hier komt de lijst van Mohamed. De kop en de meldingen geven we mee als eerste items:
+                // zo scrollen ze mee en blijft de lijst bereikbaar, ook op een laag liggend scherm.
+                Box(modifier = contentModifier) {
+                    CustomerHomeScreen(
+                        name = name,
+                        // Nieuw (K3): lege lijst → "Andere locatie kiezen" opent dezelfde pin-kaart als "Wijzig".
+                        onChooseOtherLocation = mapViewModel::onChooseOnMap,
+                        topItems = {
+                            item(key = "header") { header() }
+                            // De locatie wordt opnieuw opgehaald, bv. na "Precieze locatie toestaan".
+                            if (mapState.mode == LocationMode.LOADING) {
+                                item(key = "location_loading") {
+                                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                                }
+                            }
+                            if (uiState.isApproximate) {
+                                item(key = "approximate") {
+                                    ApproximateLocationBanner(
+                                        // Komt het venster niet meer, dan opent dit de app-instellingen.
+                                        onAllowPreciseClick = permission.onAllowPrecise,
+                                        modifier = Modifier.padding(start = 16.dp, top = 16.dp, end = 16.dp),
+                                        enabled = mapState.mode != LocationMode.LOADING
+                                    )
+                                }
+                            }
+                        },
+                        onBagClick = onBagClick,
+                        onOrdersClick = onOrdersClick,
+                        viewModel = homeViewModel
+                    )
                 }
             } else {
                 Box(modifier = contentModifier) {

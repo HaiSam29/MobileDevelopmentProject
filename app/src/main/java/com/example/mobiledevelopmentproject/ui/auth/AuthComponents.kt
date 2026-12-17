@@ -48,10 +48,12 @@ fun Modifier.neutralFocus(focusRequester: FocusRequester): Modifier =
 
 // Geeft een Modifier die naar dit onderdeel scrolt zodra er een fout verschijnt (errorRes niet null).
 // Op een liggend scherm valt een melding anders onder of boven de rand.
+// request: verandert dit getal, dan scrollen we opnieuw, ook als het dezelfde fout is
+// (bv. twee keer na elkaar op Opslaan met een lege naam).
 @Composable
-fun scrollToError(@StringRes errorRes: Int?): Modifier {
+fun scrollToError(@StringRes errorRes: Int?, request: Int = 0): Modifier {
     val requester = remember { BringIntoViewRequester() }
-    LaunchedEffect(errorRes) {
+    LaunchedEffect(errorRes, request) {
         if (errorRes != null) requester.bringIntoView()
     }
     return Modifier.bringIntoViewRequester(requester)

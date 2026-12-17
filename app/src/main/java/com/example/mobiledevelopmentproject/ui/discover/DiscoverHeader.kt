@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -24,6 +25,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -91,10 +93,18 @@ fun LogoutIconButton(onClick: () -> Unit, modifier: Modifier = Modifier, enabled
 @Composable
 private fun HeaderTitle(state: DiscoverUiState, onRetryClick: () -> Unit) {
     val city = state.city
+    // De hoogte van de grote regel met de gemeente. Tijdens het opzoeken is de tekst kleiner:
+    // zonder deze minimumhoogte verspringt de kop als de gemeente er is.
+    val cityLineHeight = with(LocalDensity.current) {
+        MaterialTheme.typography.headlineMedium.lineHeight.toDp()
+    }
     when {
         state.isLoadingCity -> {
             SmallLabel(R.string.discover_nearby_label)
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                modifier = Modifier.heightIn(min = cityLineHeight),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
                 Spacer(modifier = Modifier.width(12.dp))
                 Text(

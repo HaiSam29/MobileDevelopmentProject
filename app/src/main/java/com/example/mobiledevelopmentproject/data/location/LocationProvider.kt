@@ -51,6 +51,9 @@ class LocationProvider(context: Context) {
     // true bij "Precies" of "Bij benadering". Bij precies krijg je altijd ook COARSE.
     fun hasAnyLocation(): Boolean = isGranted(Manifest.permission.ACCESS_COARSE_LOCATION)
 
+    // true als de locatie aanstaat in de instellingen van het toestel.
+    fun isLocationEnabled(): Boolean = LocationManagerCompat.isLocationEnabled(locationManager)
+
     // MissingPermission: we controleren de toestemming bovenaan zelf,
     // en vangen een SecurityException op als ze intussen toch weg is.
     @SuppressLint("MissingPermission")
@@ -58,7 +61,7 @@ class LocationProvider(context: Context) {
         val precise = hasPreciseLocation()
         if (!precise && !hasAnyLocation()) return LocationResult.NoPermission
 
-        if (!LocationManagerCompat.isLocationEnabled(locationManager)) return LocationResult.LocationOff
+        if (!isLocationEnabled()) return LocationResult.LocationOff
         val providers = usableProviders(precise)
         if (providers.isEmpty()) return LocationResult.LocationOff
 

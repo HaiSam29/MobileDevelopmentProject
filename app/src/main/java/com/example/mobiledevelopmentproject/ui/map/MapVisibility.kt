@@ -1,6 +1,11 @@
 package com.example.mobiledevelopmentproject.ui.map
 
+import android.annotation.SuppressLint
+import android.view.MotionEvent
 import com.example.mobiledevelopmentproject.data.model.MapPoint
+import org.osmdroid.events.MapListener
+import org.osmdroid.events.ScrollEvent
+import org.osmdroid.events.ZoomEvent
 import org.osmdroid.util.BoundingBox
 import org.osmdroid.util.GeoPoint
 import org.osmdroid.views.MapView
@@ -17,6 +22,40 @@ class ChangeTracker {
         if (value == last) return false
         last = value
         return true
+    }
+}
+
+// Merkt of de klant de kaart zelf verschuift of zoomt (slepen, knijpen, zoomknoppen).
+// osmdroid meldt elke beweging, ook die van de app zelf. Daarom onthouden we of er een aanraking was:
+// een beweging na een aanraking is van de klant, na onAppMove() is ze van de app.
+class UserMoveDetector(private val onUserMove: () -> Unit) {
+    private var isAttached = false
+    private var touched = false
+
+    // De eerste keer luisteren naar de kaart, daarna doet dit niets meer.
+    @SuppressLint("ClickableViewAccessibility")
+    fun attachTo(mapView: MapView) {
+        if (isAttached) return
+        isAttached = true
+        mapView.setOnTouchListener { _, event ->
+            if (event.actionMasked == MotionEvent.ACTION_DOWN) touched = true
+            // false: de MapView verwerkt de aanraking daarna zelf nog.
+            false
+        }
+        mapView.addMapListener(object : MapListener {
+            override fun onScroll(event: ScrollEvent?): Boolean = report()
+            override fun onZoom(event: ZoomEvent?): Boolean = report()
+        })
+    }
+
+    // Oproepen vlak voor de app de kaart zelf verplaatst.
+    fun onAppMove() {
+        touched = false
+    }
+
+    private fun report(): Boolean {
+        if (touched) onUserMove()
+        return false
     }
 }
 

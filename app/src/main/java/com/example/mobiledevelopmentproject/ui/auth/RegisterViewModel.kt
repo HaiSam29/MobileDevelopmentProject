@@ -45,6 +45,24 @@ class RegisterViewModel(
     private val _uiState = MutableStateFlow(RegisterUiState())
     val uiState: StateFlow<RegisterUiState> = _uiState.asStateFlow()
 
+    init {
+        observeNetwork()
+    }
+
+    // "Geen internetverbinding" klopt niet meer zodra het internet terug is: dan wissen we die melding.
+    // Andere fouten (bv. een fout wachtwoord) blijven staan.
+    private fun observeNetwork() {
+        viewModelScope.launch {
+            networkChecker.observeOnline().collect { online ->
+                if (online) {
+                    _uiState.update {
+                        if (it.generalError == R.string.error_no_internet) it.copy(generalError = null) else it
+                    }
+                }
+            }
+        }
+    }
+
     fun onNameChange(name: String) {
         _uiState.update { it.copy(name = name, nameError = null, generalError = null) }
     }

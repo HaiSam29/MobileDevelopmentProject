@@ -118,6 +118,10 @@ class StoreMapViewModel(
     // De locatie waarvoor we de kaart al op de winkels ingezoomd hebben, zie pointsToShowOnce.
     private var shownLocation: ChosenLocation? = null
 
+    // true zodra de klant zelf een plek op de kaart koos (verschuiven, zoomen of "Mijn locatie").
+    // Dan zoomen we na een rotatie niet opnieuw op de winkels.
+    private var movedByUser = false
+
     init {
         observeStores()
         observeNetwork()
@@ -183,6 +187,21 @@ class StoreMapViewModel(
         _uiState.update { it.copy(showPoints = null) }
     }
 
+    // De klant verschoof of zoomde zelf, of koos "Mijn locatie".
+    fun onMapMovedByUser() {
+        movedByUser = true
+    }
+
+    // Er is een nieuwe kaart, bv. na een rotatie. De kaart heeft nu andere afmetingen,
+    // dus we zoomen opnieuw passend, zolang de klant de kaart niet zelf verschoof.
+    // De allereerste keer zijn er nog geen winkels: dan doet pointsToShowOnce het.
+    fun onMapCreated() {
+        val location = shownLocation ?: return
+        val stores = _uiState.value.stores
+        if (movedByUser || stores.isEmpty()) return
+        _uiState.update { it.copy(showPoints = pointsToShow(location.point, stores)) }
+    }
+
     fun onRetry() {
         _uiState.update { it.copy(isLoading = true, error = null) }
         observeStores()
@@ -231,7 +250,10 @@ class StoreMapViewModel(
         val isFirstTime = shownLocation == null
         val isNewPin = location.source == LocationSource.PIN && location != shownLocation
         shownLocation = location
-        return if (isFirstTime || isNewPin) pointsToShow(location.point, stores) else null
+        if (!isFirstTime && !isNewPin) return null
+        // Nieuwe startpositie: een eerdere verschuiving telt niet meer.
+        movedByUser = false
+        return pointsToShow(location.point, stores)
     }
 
     // Van alle pakketten naar één winkel per storeId.

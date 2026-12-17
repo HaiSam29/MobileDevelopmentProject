@@ -110,7 +110,8 @@ fun MapHeaderCard(
                     },
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold,
-                    maxLines = 1,
+                    // De algemene titel past niet op één lijn naast het aantal winkels.
+                    maxLines = if (city == null) 2 else 1,
                     overflow = TextOverflow.Ellipsis
                 )
                 // Waarom er geen gemeente staat, zoals in de kop van Ontdekken.
