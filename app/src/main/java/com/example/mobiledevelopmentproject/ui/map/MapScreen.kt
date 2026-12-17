@@ -32,6 +32,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -47,8 +48,14 @@ import org.osmdroid.views.CustomZoomButtonsDisplay
 import org.osmdroid.views.MapView
 
 // Afstanden op de Kaart-tab, zoals in ontwerp 04.
-// Marge tussen de kaartjes/knoppen en de rand van het scherm.
-private val MAP_EDGE = 16.dp
+// Marge rond de kaart zelf, zodat ze niet de hele ruimte inneemt.
+private val MAP_MARGIN = 16.dp
+// Liggend is het scherm laag: boven en onder een kleinere marge, dan blijft er meer kaart over.
+private val MAP_MARGIN_LANDSCAPE_VERTICAL = 8.dp
+// Afgeronde hoeken zoals de kaartjes en knoppen in de huisstijl.
+private val MapShape = RoundedCornerShape(16.dp)
+// Marge tussen de kaartjes/knoppen en de rand van de kaart.
+private val MAP_EDGE = 12.dp
 // Ruimte tussen de kaartjes onder elkaar, en tussen de twee knoppen onderaan.
 private val MAP_SPACING = 12.dp
 // Onderaan meer ruimte: daar staat de verplichte bronvermelding van OpenStreetMap.
@@ -103,7 +110,11 @@ fun MapScreen(
         storeViewModel.onMapTap()
     }
 
-    Scaffold(snackbarHost = { SnackbarHost(snackbarHostState) }) { innerPadding ->
+    Scaffold(
+        snackbarHost = { SnackbarHost(snackbarHostState) },
+        // Wit zoals de navigatiebalk: de marge rond de kaart en de statusbalk vormen zo één vlak.
+        containerColor = MaterialTheme.colorScheme.surface
+    ) { innerPadding ->
         val contentModifier = Modifier
             .fillMaxSize()
             .padding(innerPadding)
@@ -136,8 +147,16 @@ fun MapScreen(
         } else {
             // Eén OsmMap voor laden, gekozen locatie en geen locatie: zo blijft het dezelfde
             // MapView als de mode wisselt, en springt de kaart niet terug naar het startpunt.
-            // De kaart vult de hele ruimte; de kaartjes en knoppen erboven krijgen een vaste marge (MAP_EDGE).
-            Box(modifier = contentModifier) {
+            // Rond de kaart blijft een marge vrij. De kaartjes en knoppen staan óp de kaart,
+            // met een vaste afstand (MAP_EDGE) tot haar rand.
+            Box(
+                modifier = contentModifier
+                    .padding(
+                        horizontal = MAP_MARGIN,
+                        vertical = if (isLandscape) MAP_MARGIN_LANDSCAPE_VERTICAL else MAP_MARGIN
+                    )
+                    .clip(MapShape)
+            ) {
                 OsmMap(
                     latitude = uiState.mapCenter.latitude,
                     longitude = uiState.mapCenter.longitude,

@@ -1,5 +1,6 @@
 package com.example.mobiledevelopmentproject.ui.bagdetail
 
+import android.content.res.Configuration
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.foundation.BorderStroke
@@ -7,18 +8,29 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -43,6 +55,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -73,8 +86,13 @@ import com.example.mobiledevelopmentproject.ui.theme.MobileDevelopmentProjectThe
 import com.example.mobiledevelopmentproject.ui.theme.WarningBackground
 import com.example.mobiledevelopmentproject.ui.theme.WarningText
 
-private val PhotoHeight = 200.dp
-private val SmallMapHeight = 110.dp
+// Staand: de foto over de volle breedte, in de verhouding van een gewone foto (4:3).
+private const val PHOTO_ASPECT_RATIO = 4f / 3f
+// Liggend: de foto links op 40% van de breedte, de info rechts op 60%.
+private const val LANDSCAPE_PHOTO_WEIGHT = 0.4f
+private const val LANDSCAPE_INFO_WEIGHT = 0.6f
+// De kaart vult de lege ruimte onderaan, maar wordt nooit kleiner dan dit.
+private val SmallMapMinHeight = 200.dp
 private const val SMALL_MAP_ZOOM = 16.0
 private val CardShape = RoundedCornerShape(16.dp)
 
@@ -135,38 +153,122 @@ private fun BagDetailContent(
     onIncreaseQuantity: () -> Unit,
     onReserveClick: () -> Unit
 ) {
-    Column(modifier = Modifier.fillMaxSize()) {
-        // Alles boven de balk onderaan scrollt: op een liggend scherm past het niet in één keer.
+    // De balk onderaan is in beide standen dezelfde, enkel de plaats verschilt.
+    val reserveSection = @Composable {
+        ReserveSection(
+            state = state,
+            bag = bag,
+            onDecreaseQuantity = onDecreaseQuantity,
+            onIncreaseQuantity = onIncreaseQuantity,
+            onReserveClick = onReserveClick
+        )
+    }
+
+    if (LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE) {
+        // Liggend: foto links over de volle hoogte, info en balk rechts. Onder elkaar zou er
+        // maar een smalle strook van de foto zichtbaar zijn.
+        Row(modifier = Modifier.fillMaxSize()) {
+            PhotoWithButtons(
+                state = state,
+                onBackClick = onBackClick,
+                onFavoriteClick = onFavoriteClick,
+                modifier = Modifier
+                    .weight(LANDSCAPE_PHOTO_WEIGHT)
+                    .fillMaxHeight()
+            )
+            Column(
+                modifier = Modifier
+                    .weight(LANDSCAPE_INFO_WEIGHT)
+                    // De camera-uitsparing kan ook rechts zitten, afhankelijk van hoe je draait.
+                    .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.End))
+                    // Hier en niet in de scrollende inhoud: zo schuift de tekst niet onder de statusbalk.
+                    .statusBarsPadding()
+            ) {
+                FillingScrollColumn(modifier = Modifier.weight(1f)) {
+                    BagInfo(state = state, bag = bag, modifier = Modifier.weight(1f))
+                }
+                reserveSection()
+            }
+        }
+    } else {
+        Column(modifier = Modifier.fillMaxSize()) {
+            FillingScrollColumn(modifier = Modifier.weight(1f)) {
+                PhotoWithButtons(
+                    state = state,
+                    onBackClick = onBackClick,
+                    onFavoriteClick = onFavoriteClick,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .aspectRatio(PHOTO_ASPECT_RATIO)
+                )
+                BagInfo(state = state, bag = bag, modifier = Modifier.weight(1f))
+            }
+            reserveSection()
+        }
+    }
+}
+
+// Scrollbare kolom die minstens zo hoog is als de zichtbare ruimte.
+// - Past alles op het scherm, dan verdeelt weight(1f) de ruimte die over is (hier: naar de kaart).
+// - Past het niet (bv. een lange beschrijving), dan is de kolom zo hoog als haar inhoud en scrollt ze.
+// BoxWithConstraints geeft de zichtbare hoogte. IntrinsicSize.Min rekent vooraf uit hoe hoog de
+// inhoud minstens is: zonder dat kent weight in een scrollende kolom geen minimum.
+@Composable
+private fun FillingScrollColumn(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+    BoxWithConstraints(modifier = modifier) {
         Column(
             modifier = Modifier
-                .weight(1f)
                 .verticalScroll(rememberScrollState())
-        ) {
-            Box {
-                BagDetailPhoto(photo = state.photo)
-                RoundIconButton(
-                    icon = R.drawable.ic_back,
-                    contentDescription = R.string.action_back,
-                    onClick = onBackClick,
-                    modifier = Modifier
-                        .align(Alignment.TopStart)
-                        .statusBarsPadding()
-                        .padding(16.dp)
-                )
-                // K12 (Mohamed): gevuld oranjerood hartje als de winkel een favoriet is, anders een leeg.
-                RoundIconButton(
-                    icon = if (state.isFavorite) R.drawable.ic_favorite_filled else R.drawable.ic_tab_favorites,
-                    contentDescription = if (state.isFavorite) R.string.action_unfavorite else R.string.action_favorite,
-                    onClick = onFavoriteClick,
-                    tint = if (state.isFavorite) FavoriteHeart else LocalContentColor.current,
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .statusBarsPadding()
-                        .padding(16.dp)
-                )
-            }
-            BagInfo(state = state, bag = bag)
-        }
+                .heightIn(min = maxHeight)
+                .height(IntrinsicSize.Min),
+            content = content
+        )
+    }
+}
+
+// De foto met de terugknop en het hartje erover. De grootte komt van buiten (staand of liggend).
+@Composable
+private fun PhotoWithButtons(
+    state: BagDetailUiState,
+    onBackClick: () -> Unit,
+    onFavoriteClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Box(modifier = modifier) {
+        BagDetailPhoto(photo = state.photo)
+        RoundIconButton(
+            icon = R.drawable.ic_back,
+            contentDescription = R.string.action_back,
+            onClick = onBackClick,
+            modifier = Modifier
+                .align(Alignment.TopStart)
+                .statusBarsPadding()
+                .padding(16.dp)
+        )
+        // K12 (Mohamed): gevuld oranjerood hartje als de winkel een favoriet is, anders een leeg.
+        RoundIconButton(
+            icon = if (state.isFavorite) R.drawable.ic_favorite_filled else R.drawable.ic_tab_favorites,
+            contentDescription = if (state.isFavorite) R.string.action_unfavorite else R.string.action_favorite,
+            onClick = onFavoriteClick,
+            tint = if (state.isFavorite) FavoriteHeart else LocalContentColor.current,
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .statusBarsPadding()
+                .padding(16.dp)
+        )
+    }
+}
+
+// Onderaan: een lijn, de eventuele fout bij het reserveren en de balk met de knop.
+@Composable
+private fun ReserveSection(
+    state: BagDetailUiState,
+    bag: Bag,
+    onDecreaseQuantity: () -> Unit,
+    onIncreaseQuantity: () -> Unit,
+    onReserveClick: () -> Unit
+) {
+    Column {
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         // K8 (Mohamed): melding na een mislukte reservatie, net boven de balk.
         state.reserveError?.let { messageRes ->
@@ -201,8 +303,7 @@ private fun BagDetailContent(
 private fun BagDetailPhoto(photo: ImageBitmap?) {
     Box(
         modifier = Modifier
-            .fillMaxWidth()
-            .height(PhotoHeight)
+            .fillMaxSize()
             .background(MaterialTheme.colorScheme.primaryContainer),
         contentAlignment = Alignment.Center
     ) {
@@ -225,9 +326,9 @@ private fun BagDetailPhoto(photo: ImageBitmap?) {
 }
 
 @Composable
-private fun BagInfo(state: BagDetailUiState, bag: Bag) {
+private fun BagInfo(state: BagDetailUiState, bag: Bag, modifier: Modifier = Modifier) {
     Column(
-        modifier = Modifier.padding(20.dp),
+        modifier = modifier.padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         if (state.isOffline) {
@@ -266,7 +367,13 @@ private fun BagInfo(state: BagDetailUiState, bag: Bag) {
 
         AddressRow(state = state)
 
-        SmallStoreMap(store = MapPoint(bag.location.latitude, bag.location.longitude))
+        // weight(1f): de kaart krijgt alle ruimte die over is.
+        SmallStoreMap(
+            store = MapPoint(bag.location.latitude, bag.location.longitude),
+            modifier = Modifier
+                .weight(1f)
+                .heightIn(min = SmallMapMinHeight)
+        )
     }
 }
 
@@ -376,12 +483,11 @@ private fun AddressRow(state: BagDetailUiState) {
 // Kleine kaart met de winkel. Niet interactief: een laag erboven vangt de tikken op,
 // zodat de kaart niet verschuift en vegen over de kaart gewoon het scherm scrollt.
 @Composable
-private fun SmallStoreMap(store: MapPoint) {
+private fun SmallStoreMap(store: MapPoint, modifier: Modifier = Modifier) {
     val description = stringResource(R.string.content_description_store_map)
     Box(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
-            .height(SmallMapHeight)
             .clip(CardShape)
             .semantics { contentDescription = description }
     ) {
