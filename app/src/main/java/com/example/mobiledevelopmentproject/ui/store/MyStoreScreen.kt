@@ -64,6 +64,7 @@ import com.example.mobiledevelopmentproject.data.model.StoreCategory
 import com.example.mobiledevelopmentproject.ui.auth.ErrorMessage
 import com.example.mobiledevelopmentproject.ui.auth.LabeledTextField
 import com.example.mobiledevelopmentproject.ui.auth.LoadingButton
+import com.example.mobiledevelopmentproject.ui.common.NoInternetState
 import com.example.mobiledevelopmentproject.ui.discover.LogoutIconButton
 import com.example.mobiledevelopmentproject.ui.map.PinMap
 
@@ -90,7 +91,7 @@ fun MyStoreScreen(
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.surface,
-        topBar = { MyStoreTopBar(onLogoutClick = onLogoutClick) },
+        topBar = { MyStoreTopBar(logoutEnabled = !uiState.isSaving, onLogoutClick = onLogoutClick) },
         snackbarHost = { SnackbarHost(snackbarHostState) }
     ) { innerPadding ->
         val contentModifier = Modifier
@@ -102,6 +103,13 @@ fun MyStoreScreen(
 
         when {
             uiState.isLoadingStore -> LoadingContent(contentModifier)
+            uiState.showNoInternet -> NoInternetState(
+                title = stringResource(R.string.no_internet_title),
+                text = stringResource(R.string.my_store_no_internet_text),
+                retryText = stringResource(R.string.button_retry),
+                onRetryClick = viewModel::loadStore,
+                modifier = contentModifier
+            )
             loadError != null -> LoadErrorContent(
                 messageRes = loadError,
                 onRetryClick = viewModel::loadStore,
@@ -118,7 +126,7 @@ fun MyStoreScreen(
 
 // Titel links, uitlogicoon rechts, zoals in ontwerp 08.
 @Composable
-private fun MyStoreTopBar(onLogoutClick: () -> Unit) {
+private fun MyStoreTopBar(logoutEnabled: Boolean, onLogoutClick: () -> Unit) {
     Column(modifier = Modifier.statusBarsPadding()) {
         Row(
             modifier = Modifier
@@ -133,7 +141,7 @@ private fun MyStoreTopBar(onLogoutClick: () -> Unit) {
                 modifier = Modifier.weight(1f)
             )
             // Hetzelfde icoon als bij de klant in Ontdekken.
-            LogoutIconButton(onClick = onLogoutClick)
+            LogoutIconButton(onClick = onLogoutClick, enabled = logoutEnabled)
         }
         HorizontalDivider()
     }
@@ -370,6 +378,7 @@ private fun LocationMap(uiState: MyStoreUiState, viewModel: MyStoreViewModel) {
             onPinPlaced = viewModel::onPinPlaced,
             onPositionChange = viewModel::onMapPositionChange,
             recenterRequest = uiState.recenterRequest,
+            enabled = !uiState.isSaving,
             modifier = Modifier.fillMaxSize()
         )
         Text(

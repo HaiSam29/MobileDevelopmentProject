@@ -9,10 +9,12 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.mobiledevelopmentproject.R
 import com.example.mobiledevelopmentproject.data.GeocodingException
 import com.example.mobiledevelopmentproject.data.GeocodingRepository
+import com.example.mobiledevelopmentproject.data.NetworkChecker
 import com.example.mobiledevelopmentproject.data.local.AppDatabase
 import com.example.mobiledevelopmentproject.data.location.ChosenLocationRepository
 import com.example.mobiledevelopmentproject.data.location.LocationSource
 import com.example.mobiledevelopmentproject.data.model.MapPoint
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -47,7 +49,8 @@ data class DiscoverUiState(
 // De locatie zelf komt uit ChosenLocationRepository (gezet door MapViewModel),
 // deze ViewModel zoekt enkel de gemeente op die bij die locatie hoort.
 class DiscoverViewModel(
-    private val geocodingRepository: GeocodingRepository
+    private val geocodingRepository: GeocodingRepository,
+    private val networkChecker: NetworkChecker
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(DiscoverUiState())
@@ -82,6 +85,14 @@ class DiscoverViewModel(
                 .distinctUntilChanged(::isSamePlace)
                 .collect { point -> onPointChanged(point) }
         }
+
+        // 3. Komt het internet terug na een mislukte opzoeking, dan proberen we vanzelf opnieuw.
+        //    Anders blijft "Geen internetverbinding" in de kop staan terwijl er weer internet is.
+        viewModelScope.launch {
+            networkChecker.observeOnline().collect { online ->
+                if (online && _uiState.value.canRetryCity) onRetryCity()
+            }
+        }
     }
 
     // Knop "Opnieuw proberen" na een fout.
@@ -110,26 +121,31 @@ class DiscoverViewModel(
                 val city = geocodingRepository.getCity(point.latitude, point.longitude)
                 _uiState.update { it.copy(isLoadingCity = false, city = city) }
             } catch (e: GeocodingException) {
-                // Geen gemeente: het scherm toont "Pakketten in de buurt" met de melding.
-                _uiState.update {
-                    it.copy(
-                        isLoadingCity = false,
-                        city = null,
-                        cityError = e.toErrorMessage(),
-                        canRetryCity = e.reason != GeocodingException.Reason.NOT_FOUND
-                    )
-                }
+                showCityError(e.toErrorMessage(), canRetry = e.reason != GeocodingException.Reason.NOT_FOUND)
+            } catch (e: CancellationException) {
+                // Een nieuwe locatie stopte deze opzoeking, dat is geen fout.
+                throw e
+            } catch (e: Exception) {
+                // Vangnet: elke andere fout geeft een melding in plaats van een crash.
+                showCityError(R.string.error_city_lookup_failed, canRetry = true)
             }
         }
     }
 
+    // Geen gemeente: het scherm toont "Pakketten in de buurt" met de melding.
+    private fun showCityError(@StringRes error: Int, canRetry: Boolean) {
+        _uiState.update {
+            it.copy(isLoadingCity = false, city = null, cityError = error, canRetryCity = canRetry)
+        }
+    }
+
     companion object {
-        // GeocodingRepository heeft de DAO uit Room nodig, en die een Context.
+        // GeocodingRepository (DAO uit Room) en NetworkChecker hebben een Context nodig.
         val Factory: ViewModelProvider.Factory = viewModelFactory {
             initializer {
                 val application = checkNotNull(this[ViewModelProvider.AndroidViewModelFactory.APPLICATION_KEY])
                 val dao = AppDatabase.getInstance(application).cachedAddressDao()
-                DiscoverViewModel(GeocodingRepository(dao))
+                DiscoverViewModel(GeocodingRepository(dao), NetworkChecker(application))
             }
         }
     }

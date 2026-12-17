@@ -17,10 +17,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -37,7 +34,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -45,6 +41,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.mobiledevelopmentproject.R
 import com.example.mobiledevelopmentproject.data.local.FavoriteStore
 import com.example.mobiledevelopmentproject.data.model.StoreCategory
+import com.example.mobiledevelopmentproject.ui.common.EmptyState
 import com.example.mobiledevelopmentproject.ui.theme.FavoriteHeart
 import com.example.mobiledevelopmentproject.ui.theme.GreenLight
 import com.example.mobiledevelopmentproject.ui.theme.MobileDevelopmentProjectTheme
@@ -80,7 +77,12 @@ fun FavoritesScreen(viewModel: FavoritesViewModel = viewModel(factory = Favorite
                 CircularProgressIndicator()
             }
             // Een lege lijst is geen fout: we tonen uitleg in plaats van niets (G1).
-            uiState.favorites.isEmpty() -> EmptyFavoritesContent(modifier = contentModifier)
+            uiState.favorites.isEmpty() -> EmptyState(
+                icon = R.drawable.ic_tab_favorites,
+                title = stringResource(R.string.favorites_empty_title),
+                text = stringResource(R.string.favorites_hint),
+                modifier = contentModifier
+            )
             else -> LazyColumn(
                 modifier = contentModifier,
                 state = listState,
@@ -192,46 +194,6 @@ private fun categoryAndAddress(favorite: FavoriteStore): String {
     }
 }
 
-// Nog geen favorieten: een hartje in een lichtgroene cirkel en uitleg.
-@Composable
-private fun EmptyFavoritesContent(modifier: Modifier = Modifier) {
-    Column(
-        // verticalScroll: op een liggend scherm past dit niet altijd.
-        modifier = modifier
-            .verticalScroll(rememberScrollState())
-            .padding(24.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Box(
-            modifier = Modifier
-                .size(96.dp)
-                .clip(CircleShape)
-                .background(GreenLight),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                painter = painterResource(R.drawable.ic_tab_favorites),
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(40.dp)
-            )
-        }
-        Text(
-            text = stringResource(R.string.favorites_empty_title),
-            style = MaterialTheme.typography.titleLarge,
-            fontWeight = FontWeight.Bold,
-            textAlign = TextAlign.Center
-        )
-        Text(
-            text = stringResource(R.string.favorites_hint),
-            style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center
-        )
-    }
-}
-
 @Preview(showBackground = true)
 @Composable
 private fun FavoriteStoreCardPreview() {
@@ -263,13 +225,5 @@ private fun FavoriteStoreCardPreview() {
                 onRemoveClick = {}
             )
         }
-    }
-}
-
-@Preview(showBackground = true)
-@Composable
-private fun EmptyFavoritesPreview() {
-    MobileDevelopmentProjectTheme {
-        EmptyFavoritesContent(modifier = Modifier.fillMaxSize())
     }
 }

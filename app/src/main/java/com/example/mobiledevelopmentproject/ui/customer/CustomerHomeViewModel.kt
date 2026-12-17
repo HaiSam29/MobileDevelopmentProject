@@ -2,10 +2,14 @@ package com.example.mobiledevelopmentproject.ui.customer
 
 import androidx.annotation.StringRes
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.mobiledevelopmentproject.R
 import com.example.mobiledevelopmentproject.data.AuthRepository
 import com.example.mobiledevelopmentproject.data.BagRepository
+import com.example.mobiledevelopmentproject.data.NetworkChecker
 import com.example.mobiledevelopmentproject.data.location.ChosenLocation
 import com.example.mobiledevelopmentproject.data.location.ChosenLocationRepository
 import com.example.mobiledevelopmentproject.data.model.Bag
@@ -26,6 +30,9 @@ import org.osmdroid.util.GeoPoint as OsmGeoPoint
 
 // Om de minuut kijken we opnieuw welke ophaalvensters voorbij zijn.
 private const val TICK_MS = 60_000L
+
+// Zo lang tonen we "laden" nadat het internet terugkomt, als Firestore intussen niets stuurt.
+private const val SERVER_WAIT_MS = 5_000L
 
 private const val METERS_PER_KM = 1000.0
 
@@ -49,6 +56,8 @@ data class CustomerHomeUiState(
     // true tot de eerste lijst van Firestore binnen is: het scherm toont dan skeleton-kaarten.
     val isLoading: Boolean = true,
     val bags: List<NearbyBag> = emptyList(),
+    // true zonder internetverbinding (NetworkChecker).
+    val isOffline: Boolean = false,
     // Waarom het laden mislukte, of null.
     @StringRes val error: Int? = null,
     // K6 (Mohamed): de gekozen stap van de slider, een index in DISTANCE_STEPS_KM.
@@ -58,11 +67,22 @@ data class CustomerHomeUiState(
     // K6 (Mohamed): hoeveel pakketten er zonder filter zijn. Zo ziet het scherm het verschil
     // tussen "nergens pakketten" en "wel pakketten, maar niet binnen de grens".
     val totalAvailable: Int = 0
-)
+) {
+    // G1: geen internet en niets om te tonen. Een lege lijst zegt dan niets over wat er echt
+    // in Firestore staat, dus het scherm mag niet "Geen pakketten in de buurt" tonen.
+    // K6 (Mohamed): totalAvailable i.p.v. bags, want bags kan ook leeg zijn door de slider.
+    val showNoInternet: Boolean
+        get() = isOffline && !isLoading && totalAvailable == 0
+
+    // G1: geen internet, maar wel pakketten uit de cache van Firestore.
+    val showOfflineBanner: Boolean
+        get() = isOffline && totalAvailable > 0
+}
 
 // ViewModel van de lijst op Ontdekken: beschikbare pakketten, gesorteerd op afstand (K3),
 // realtime bijgewerkt (K5). De lijst zit hier en niet in het scherm, dus ze blijft bij een rotatie.
 class CustomerHomeViewModel(
+    private val networkChecker: NetworkChecker,
     private val repository: AuthRepository = AuthRepository(),
     private val bagRepository: BagRepository = BagRepository()
 ) : ViewModel() {
@@ -77,8 +97,12 @@ class CustomerHomeViewModel(
     // Ze zit in de ViewModel, en die blijft bestaan bij een rotatie: de keuze blijft dus bewaard.
     private val distanceStep = MutableStateFlow(DEFAULT_DISTANCE_STEP)
 
+    // Het wachten op Firestore nadat het internet terugkwam, zie waitForServer.
+    private var waitJob: Job? = null
+
     init {
         observeBags()
+        observeNetwork()
     }
 
     // K6 (Mohamed): de klant schuift de slider. coerceIn houdt de index binnen de lijst met stappen.
@@ -91,6 +115,38 @@ class CustomerHomeViewModel(
     fun onRetry() {
         _uiState.update { it.copy(isLoading = true, error = null) }
         observeBags()
+    }
+
+    // G1: houdt bij of er internet is. Komt het terug terwijl er niets te zien is (leeg of een fout),
+    // dan tonen we opnieuw dat we laden. Staat er al een lijst, dan werkt Firestore die zelf bij.
+    private fun observeNetwork() {
+        viewModelScope.launch {
+            networkChecker.observeOnline().collect { online ->
+                val previous = _uiState.value
+                _uiState.update { it.copy(isOffline = !online) }
+
+                if (online && previous.isOffline) {
+                    when {
+                        // Na een fout is de Flow gestopt: opnieuw starten.
+                        previous.error != null -> onRetry()
+                        // K6 (Mohamed): totalAvailable, want bags kan leeg zijn door de slider.
+                        previous.totalAvailable == 0 && !previous.isLoading -> waitForServer()
+                    }
+                }
+            }
+        }
+    }
+
+    // De snapshots() lopen nog en sturen de pakketten vanzelf zodra Firestore weer verbonden is.
+    // Dat duurt iets langer dan bij Android zelf: zonder "laden" stond er intussen ten onrechte
+    // "Geen pakketten in de buurt". Komt er niets binnen de tijd, dan zijn er echt geen pakketten.
+    private fun waitForServer() {
+        _uiState.update { it.copy(isLoading = true) }
+        waitJob?.cancel()
+        waitJob = viewModelScope.launch {
+            delay(SERVER_WAIT_MS)
+            _uiState.update { it.copy(isLoading = false) }
+        }
     }
 
     fun logout() {
@@ -108,6 +164,7 @@ class CustomerHomeViewModel(
     private fun observeBags() {
         // Eerst de oude stoppen, anders luisteren er twee tegelijk naar Firestore.
         bagsJob?.cancel()
+        waitJob?.cancel()
         bagsJob = viewModelScope.launch {
             combine(
                 bagRepository.observeAvailableBags(),
@@ -178,6 +235,16 @@ class CustomerHomeViewModel(
         while (true) {
             emit(System.currentTimeMillis())
             delay(TICK_MS)
+        }
+    }
+
+    companion object {
+        // NetworkChecker heeft een Context nodig: de Application, die leeft even lang als de app.
+        val Factory: ViewModelProvider.Factory = viewModelFactory {
+            initializer {
+                val application = checkNotNull(this[ViewModelProvider.AndroidViewModelFactory.APPLICATION_KEY])
+                CustomerHomeViewModel(NetworkChecker(application))
+            }
         }
     }
 }

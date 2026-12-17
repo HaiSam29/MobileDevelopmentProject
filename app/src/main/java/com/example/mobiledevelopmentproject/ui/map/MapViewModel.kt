@@ -7,6 +7,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.mobiledevelopmentproject.R
+import com.example.mobiledevelopmentproject.data.NetworkChecker
 import com.example.mobiledevelopmentproject.data.location.ChosenLocation
 import com.example.mobiledevelopmentproject.data.location.ChosenLocationRepository
 import com.example.mobiledevelopmentproject.data.location.LocationPermissionStore
@@ -75,14 +76,17 @@ data class MapUiState(
     // Nodig omdat OsmMap mapCenter enkel gebruikt als startpositie.
     val centerOn: MapPoint? = null,
     // true na "Gebruik deze locatie", het scherm toont dan één keer een melding.
-    val isPinSaved: Boolean = false
+    val isPinSaved: Boolean = false,
+    // Geen internet: de pin-kaart legt dan uit waarom de kaart leeg kan zijn.
+    val isOffline: Boolean = false
 )
 
 // De ViewModel overleeft een rotatie, de MapView niet.
 // Daarom staan de kaartpositie, de locatie en de pin hier en niet in de MapView.
 class MapViewModel(
     private val locationProvider: LocationProvider,
-    private val permissionStore: LocationPermissionStore
+    private val permissionStore: LocationPermissionStore,
+    private val networkChecker: NetworkChecker
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(MapUiState())
@@ -109,6 +113,12 @@ class MapViewModel(
             // Is de toestemming definitief geweigerd, dan past onScreenResumed dat meteen aan
             // (hier kunnen we dat nog niet weten, daarvoor is de Activity nodig).
         }
+
+        viewModelScope.launch {
+            networkChecker.observeOnline().collect { online ->
+                _uiState.update { it.copy(isOffline = !online) }
+            }
+        }
     }
 
     // canAskAgain komt overal van shouldShowRequestPermissionRationale(FINE) van de Activity:
@@ -118,6 +128,8 @@ class MapViewModel(
     // Knop "Locatie toestaan" (uitleg) en "Mijn locatie" (Kaart).
     fun onAllowLocationClick(canAskAgain: Boolean): PermissionAction {
         return when {
+            // De locatie wordt al opgehaald: een tweede tik doet niets.
+            _uiState.value.mode == LocationMode.LOADING -> PermissionAction.NONE
             // Precies is er al: geen venster nodig.
             locationProvider.hasPreciseLocation() -> {
                 fetchMyLocation()
@@ -142,6 +154,8 @@ class MapViewModel(
     // Komt het venster niet meer, dan kan de klant het enkel nog in de app-instellingen aanzetten.
     fun onAllowPreciseClick(canAskAgain: Boolean): PermissionAction {
         return when {
+            // De locatie wordt al opgehaald: een tweede tik doet niets.
+            _uiState.value.mode == LocationMode.LOADING -> PermissionAction.NONE
             locationProvider.hasPreciseLocation() -> {
                 fetchMyLocation()
                 PermissionAction.NONE
@@ -328,7 +342,11 @@ class MapViewModel(
         val Factory: ViewModelProvider.Factory = viewModelFactory {
             initializer {
                 val application = checkNotNull(this[ViewModelProvider.AndroidViewModelFactory.APPLICATION_KEY])
-                MapViewModel(LocationProvider(application), LocationPermissionStore(application))
+                MapViewModel(
+                    locationProvider = LocationProvider(application),
+                    permissionStore = LocationPermissionStore(application),
+                    networkChecker = NetworkChecker(application)
+                )
             }
         }
     }

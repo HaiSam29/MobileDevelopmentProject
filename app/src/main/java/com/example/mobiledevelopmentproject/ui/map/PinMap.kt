@@ -32,10 +32,12 @@ fun PinMap(
     onPinPlaced: (MapPoint) -> Unit,
     modifier: Modifier = Modifier,
     onPositionChange: (latitude: Double, longitude: Double, zoom: Double) -> Unit = { _, _, _ -> },
-    recenterRequest: Int = 0
+    recenterRequest: Int = 0,
+    // false: de pin ligt vast (bv. terwijl "Mijn winkel" opslaat). De kaart zelf blijft beweegbaar.
+    enabled: Boolean = true
 ) {
     // De overlays blijven bestaan over recomposities heen en moeten toch de laatste callback gebruiken.
-    val currentOnPinPlaced by rememberUpdatedState(onPinPlaced)
+    val currentOnPinPlaced by rememberUpdatedState { point: MapPoint -> if (enabled) onPinPlaced(point) }
     // Welke recenterRequest al uitgevoerd is. Start op de huidige waarde: een nieuwe kaart
     // (bv. na een rotatie) start al op center en hoeft dus niet nog eens te schuiven.
     // Een gewone holder en geen mutableStateOf: het scherm hoeft niet te hertekenen als dit verandert.
@@ -54,7 +56,7 @@ fun PinMap(
                 addTapListener(mapView) { currentOnPinPlaced(it) }
                 keepTouchesInMap(mapView)
             }
-            showPin(mapView, pin) { currentOnPinPlaced(it) }
+            showPin(mapView, pin, isDraggable = enabled) { currentOnPinPlaced(it) }
             if (recenterRequest != recenter.handled) {
                 recenter.handled = recenterRequest
                 pin?.let { mapView.controller.animateTo(GeoPoint(it.latitude, it.longitude)) }
@@ -93,7 +95,7 @@ private fun keepTouchesInMap(mapView: MapView) {
 
 // Zet de pin op de juiste plek, maakt hem aan als hij er nog niet is,
 // of haalt hem weg als pin null is.
-private fun showPin(mapView: MapView, pin: MapPoint?, onDragEnd: (MapPoint) -> Unit) {
+private fun showPin(mapView: MapView, pin: MapPoint?, isDraggable: Boolean, onDragEnd: (MapPoint) -> Unit) {
     // Zoeken op id en niet op "de eerste Marker": er kunnen meer markers op de kaart staan.
     var marker = mapView.overlays.filterIsInstance<Marker>().firstOrNull { it.id == PIN_MARKER_ID }
 
@@ -105,6 +107,7 @@ private fun showPin(mapView: MapView, pin: MapPoint?, onDragEnd: (MapPoint) -> U
             mapView.overlays.add(marker)
         }
         marker.position = GeoPoint(pin.latitude, pin.longitude)
+        marker.isDraggable = isDraggable
     }
     // Opnieuw tekenen, anders zie je de nieuwe plek pas bij de volgende beweging.
     mapView.invalidate()
@@ -115,7 +118,6 @@ private fun createMarker(mapView: MapView, onDragEnd: (MapPoint) -> Unit): Marke
         id = PIN_MARKER_ID
         // De punt onderaan de pin staat op de gekozen plek.
         setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_BOTTOM)
-        isDraggable = true
         // Geen tekstballon bij een tik op de pin.
         infoWindow = null
         // Een tik op de pin zelf doet hetzelfde als loslaten: het adres opnieuw opzoeken.

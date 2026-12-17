@@ -126,6 +126,7 @@ fun MapScreen(
                 center = uiState.mapCenter,
                 zoom = uiState.mapZoom,
                 permissionDenied = uiState.permissionDenied,
+                isOffline = uiState.isOffline,
                 onPinPlaced = viewModel::onPinPlaced,
                 onPositionChange = viewModel::onMapPositionChange,
                 onBackClick = viewModel::onPickPinBack,
@@ -197,7 +198,12 @@ fun MapScreen(
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     if (discoverState.hasLocation) {
-                        MapHeaderCard(state = discoverState, storeCount = storeState.stores.size)
+                        MapHeaderCard(
+                            state = discoverState,
+                            storeCount = storeState.stores.size,
+                            showCityError = !storeState.isOffline,
+                            onRetryCityClick = discoverViewModel::onRetryCity
+                        )
                     }
 
                     if (uiState.mode == LocationMode.LOADING) {
@@ -210,12 +216,20 @@ fun MapScreen(
                         )
                     }
 
-                    if (storeState.isOffline) {
+                    // Zonder winkels uit de cache komt hieronder al een melding met "Opnieuw proberen".
+                    val showNoInternet = storeState.showNoInternet && discoverState.hasLocation
+                    if (storeState.isOffline && !showNoInternet) {
                         MapMessageCard(text = stringResource(R.string.map_offline), isError = true)
                     }
 
                     if (discoverState.hasLocation) {
                         when {
+                            showNoInternet -> MapMessageCard(
+                                text = stringResource(R.string.map_no_internet),
+                                isError = true,
+                                actionText = stringResource(R.string.button_retry),
+                                onActionClick = storeViewModel::onRetry
+                            )
                             storeError != null -> MapMessageCard(
                                 text = stringResource(storeError),
                                 isError = true,
@@ -270,7 +284,10 @@ fun MapScreen(
                     if (!isLandscape) {
                         Spacer(modifier = Modifier.weight(1f))
                     }
-                    MyLocationButton(onClick = permission.onAllowLocation)
+                    MyLocationButton(
+                        isLoading = uiState.mode == LocationMode.LOADING,
+                        onClick = permission.onAllowLocation
+                    )
                 }
             }
         }
@@ -292,13 +309,19 @@ fun MapScreen(
 }
 
 // Knop "Mijn locatie": terug naar de eigen locatie (ook na een gekozen pin) en de kaart erop centreren.
+// Tijdens het zoeken een spinner in de knop. Een FloatingActionButton heeft geen enabled,
+// daarom negeert de MapViewModel een tweede tik.
 @Composable
-private fun MyLocationButton(onClick: () -> Unit) {
+private fun MyLocationButton(isLoading: Boolean, onClick: () -> Unit) {
     FloatingActionButton(onClick = onClick) {
-        Icon(
-            painter = painterResource(R.drawable.ic_location_pin),
-            contentDescription = stringResource(R.string.action_my_location)
-        )
+        if (isLoading) {
+            CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 2.dp)
+        } else {
+            Icon(
+                painter = painterResource(R.drawable.ic_location_pin),
+                contentDescription = stringResource(R.string.action_my_location)
+            )
+        }
     }
 }
 

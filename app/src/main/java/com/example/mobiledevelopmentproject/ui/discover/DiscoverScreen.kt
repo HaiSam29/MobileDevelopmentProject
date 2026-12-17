@@ -51,9 +51,11 @@ fun DiscoverScreen(
     onLoggedOut: () -> Unit,
     // Tik op een pakket in de lijst: naar het detailscherm.
     onBagClick: (bagId: String) -> Unit,
+    // "Naar mijn bestellingen" als er geen internet is: opent de tab Bestellingen.
+    onOrdersClick: () -> Unit,
     viewModel: DiscoverViewModel = viewModel(factory = DiscoverViewModel.Factory),
     // Dezelfde ViewModel als in CustomerHomeScreen (zelfde tab, dus zelfde instantie).
-    homeViewModel: CustomerHomeViewModel = viewModel()
+    homeViewModel: CustomerHomeViewModel = viewModel(factory = CustomerHomeViewModel.Factory)
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val mapState by mapViewModel.uiState.collectAsStateWithLifecycle()
@@ -127,6 +129,7 @@ fun DiscoverScreen(
                     center = mapState.mapCenter,
                     zoom = mapState.mapZoom,
                     permissionDenied = mapState.permissionDenied,
+                    isOffline = mapState.isOffline,
                     onPinPlaced = mapViewModel::onPinPlaced,
                     onPositionChange = mapViewModel::onMapPositionChange,
                     onBackClick = mapViewModel::onPickPinBack,
@@ -143,7 +146,8 @@ fun DiscoverScreen(
                         ApproximateLocationBanner(
                             // Komt het venster niet meer, dan opent dit de app-instellingen.
                             onAllowPreciseClick = permission.onAllowPrecise,
-                            modifier = Modifier.padding(16.dp)
+                            modifier = Modifier.padding(16.dp),
+                            enabled = mapState.mode != LocationMode.LOADING
                         )
                     }
                     // Hier komt de lijst van Mohamed. Uitloggen zit in de kop hierboven.
@@ -153,6 +157,7 @@ fun DiscoverScreen(
                             // Nieuw (K3): lege lijst → "Andere locatie kiezen" opent dezelfde pin-kaart als "Wijzig".
                             onChooseOtherLocation = mapViewModel::onChooseOnMap,
                             onBagClick = onBagClick,
+                            onOrdersClick = onOrdersClick,
                             viewModel = homeViewModel
                         )
                     }

@@ -78,8 +78,8 @@ fun DiscoverHeader(
 
 // Uitlogicoon zoals in het ontwerp. Apart, zodat Ontdekken het ook zonder kop kan tonen.
 @Composable
-fun LogoutIconButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
-    IconButton(onClick = onClick, modifier = modifier) {
+fun LogoutIconButton(onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
+    IconButton(onClick = onClick, modifier = modifier, enabled = enabled) {
         Icon(
             painter = painterResource(R.drawable.ic_logout),
             contentDescription = stringResource(R.string.button_logout)
@@ -162,8 +162,13 @@ private fun SmallLabel(@StringRes textRes: Int) {
 @Composable
 fun ApproximateLocationBanner(
     onAllowPreciseClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    // false terwijl de locatie al opgehaald wordt.
+    enabled: Boolean = true
 ) {
+    // Een eigen kleur wordt niet vanzelf grijs als de knop uit staat, daarom hier lichter.
+    val buttonColor = if (enabled) WarningText else WarningText.copy(alpha = 0.38f)
+
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
@@ -188,12 +193,13 @@ fun ApproximateLocationBanner(
             }
             OutlinedButton(
                 onClick = onAllowPreciseClick,
+                enabled = enabled,
                 shape = RoundedCornerShape(12.dp),
-                border = BorderStroke(1.dp, WarningText)
+                border = BorderStroke(1.dp, buttonColor)
             ) {
                 Text(
                     text = stringResource(R.string.button_allow_precise_location),
-                    color = WarningText,
+                    color = buttonColor,
                     fontWeight = FontWeight.SemiBold
                 )
             }

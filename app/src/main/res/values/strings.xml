@@ -82,6 +82,7 @@
     <string name="hint_category">Kies een categorie</string>
     <string name="label_location">Locatie</string>
     <string name="map_pin_hint">Tik op de kaart of versleep de pin</string>
+    <string name="map_pin_offline">Geen internet: de kaart kan leeg zijn. Een pin zetten kan wel.</string>
     <string name="address_looking_up">Adres opzoeken…</string>
     <string name="address_auto_filled">Adres automatisch ingevuld, je kan het nog aanpassen</string>
     <string name="button_show_on_map">Toon op kaart</string>
@@ -95,6 +96,7 @@
     <string name="hint_city">Bv. Mechelen</string>
     <string name="button_save">Opslaan</string>
     <string name="button_retry">Opnieuw proberen</string>
+    <string name="my_store_no_internet_text">We kunnen je winkel niet laden. Controleer je verbinding en probeer het opnieuw.</string>
     <string name="store_saved">Je winkel is opgeslagen.</string>
 
     <!-- Locatie -->
@@ -139,6 +141,13 @@
     <string name="bags_empty_text">Er zijn nu geen beschikbare pakketten. Kijk later nog eens of kies een andere locatie.</string>
     <string name="button_other_location">Andere locatie kiezen</string>
 
+    <!-- Geen internet (G1): Ontdekken en Mijn pakketten -->
+    <string name="no_internet_title">Geen internetverbinding</string>
+    <string name="bags_no_internet_text">We kunnen geen pakketten laden. Je bestellingen kan je wel nog bekijken.</string>
+    <string name="button_to_orders">Naar mijn bestellingen</string>
+    <string name="bags_offline">Geen internet. Je ziet de laatst bekende pakketten, die kunnen veranderd zijn.</string>
+    <string name="my_bags_no_internet_text">We kunnen je pakketten niet laden. Controleer je verbinding en probeer het opnieuw.</string>
+
     <!-- Filter op afstand (K6) -->
     <string name="distance_filter_label">Maximale afstand</string>
     <string name="distance_filter_value_km">%1$d km</string>
@@ -165,6 +174,7 @@
     <string name="map_sheet_title">Pakketten bij %1$s</string>
     <string name="map_no_stores">Geen winkels met beschikbare pakketten in de buurt. Kijk later nog eens of kies een andere locatie.</string>
     <string name="map_offline">Geen internet. De winkels op de kaart kunnen verouderd zijn.</string>
+    <string name="map_no_internet">Geen internet. We kunnen geen winkels laden.</string>
     <string name="map_stores_loading">Winkels laden…</string>
 
     <!-- Pakketdetail (K7) -->
@@ -180,6 +190,7 @@
     <string name="bag_detail_sold_out">Dit pakket is uitverkocht.</string>
     <string name="bag_detail_expired">Het ophaalvenster van dit pakket is voorbij.</string>
     <string name="bag_detail_offline">Geen internet. Je ziet de laatst bekende gegevens, die kunnen veranderd zijn.</string>
+    <string name="bag_detail_no_internet_text">We kunnen dit pakket niet laden. Controleer je verbinding en probeer het opnieuw.</string>
     <string name="bag_detail_inactive">Dit pakket wordt niet meer aangeboden.</string>
     <string name="bag_detail_deleted_title">Pakket niet meer beschikbaar</string>
     <string name="bag_detail_deleted_text">Dit pakket bestaat niet meer. Kies een ander pakket in de lijst.</string>

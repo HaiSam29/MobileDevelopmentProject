@@ -1,5 +1,6 @@
 package com.example.mobiledevelopmentproject.ui.auth
 
+import androidx.activity.compose.BackHandler
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -91,6 +92,10 @@ private fun RegisterContent(
 ) {
     val focusManager = LocalFocusManager.current
 
+    // Tijdens het registreren doet ook de terugknop van het toestel niets. Anders stopt de
+    // coroutine halverwege en blijft er een account zonder profiel (dus zonder rol) achter.
+    BackHandler(enabled = uiState.isLoading) {}
+
     Scaffold(containerColor = MaterialTheme.colorScheme.surface) { innerPadding ->
         Column(
             modifier = Modifier
@@ -107,7 +112,7 @@ private fun RegisterContent(
                     .fillMaxWidth()
                     .verticalScroll(rememberScrollState())
             ) {
-                IconButton(onClick = onBackClick) {
+                IconButton(onClick = onBackClick, enabled = !uiState.isLoading) {
                     Icon(
                         painter = painterResource(R.drawable.ic_back),
                         contentDescription = stringResource(R.string.action_back)
@@ -172,7 +177,11 @@ private fun RegisterContent(
                     fontWeight = FontWeight.SemiBold
                 )
                 Spacer(modifier = Modifier.height(8.dp))
-                RolePicker(selectedRole = uiState.role, onRoleChange = onRoleChange)
+                RolePicker(
+                    selectedRole = uiState.role,
+                    enabled = !uiState.isLoading,
+                    onRoleChange = onRoleChange
+                )
                 Spacer(modifier = Modifier.height(24.dp))
 
                 if (uiState.generalError != null) {
@@ -194,14 +203,15 @@ private fun RegisterContent(
             FooterLink(
                 text = stringResource(R.string.register_has_account),
                 linkText = stringResource(R.string.link_login),
-                onClick = onLoginClick
+                onClick = onLoginClick,
+                enabled = !uiState.isLoading
             )
         }
     }
 }
 
 @Composable
-private fun RolePicker(selectedRole: UserRole, onRoleChange: (UserRole) -> Unit) {
+private fun RolePicker(selectedRole: UserRole, enabled: Boolean, onRoleChange: (UserRole) -> Unit) {
     // IntrinsicSize.Min maakt beide kaarten even hoog, ook als een tekst langer is.
     Row(
         modifier = Modifier
@@ -215,6 +225,7 @@ private fun RolePicker(selectedRole: UserRole, onRoleChange: (UserRole) -> Unit)
             description = stringResource(R.string.role_customer_description),
             iconRes = R.drawable.ic_bag,
             selected = selectedRole == UserRole.CUSTOMER,
+            enabled = enabled,
             onClick = { onRoleChange(UserRole.CUSTOMER) },
             modifier = Modifier.weight(1f)
         )
@@ -223,6 +234,7 @@ private fun RolePicker(selectedRole: UserRole, onRoleChange: (UserRole) -> Unit)
             description = stringResource(R.string.role_merchant_description),
             iconRes = R.drawable.ic_store,
             selected = selectedRole == UserRole.MERCHANT,
+            enabled = enabled,
             onClick = { onRoleChange(UserRole.MERCHANT) },
             modifier = Modifier.weight(1f)
         )
@@ -235,6 +247,7 @@ private fun RoleCard(
     description: String,
     @DrawableRes iconRes: Int,
     selected: Boolean,
+    enabled: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -251,7 +264,7 @@ private fun RoleCard(
                 color = if (selected) colors.primary else colors.outline,
                 shape = shape
             )
-            .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
+            .selectable(selected = selected, enabled = enabled, role = Role.RadioButton, onClick = onClick)
             .padding(12.dp)
     ) {
         Row(

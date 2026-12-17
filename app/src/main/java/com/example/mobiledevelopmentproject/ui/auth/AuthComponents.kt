@@ -110,14 +110,14 @@ fun LoadingButton(text: String, isLoading: Boolean, onClick: () -> Unit) {
 }
 
 @Composable
-fun FooterLink(text: String, linkText: String, onClick: () -> Unit) {
+fun FooterLink(text: String, linkText: String, onClick: () -> Unit, enabled: Boolean = true) {
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(text = text, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        TextButton(onClick = onClick, modifier = Modifier.heightIn(min = 44.dp)) {
+        TextButton(onClick = onClick, enabled = enabled, modifier = Modifier.heightIn(min = 44.dp)) {
             Text(text = linkText, fontWeight = FontWeight.SemiBold)
         }
     }

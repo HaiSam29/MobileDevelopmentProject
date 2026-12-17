@@ -58,6 +58,8 @@ import com.example.mobiledevelopmentproject.R
 import com.example.mobiledevelopmentproject.data.model.Bag
 import com.example.mobiledevelopmentproject.data.model.MapPoint
 import com.example.mobiledevelopmentproject.data.model.Reservation
+import com.example.mobiledevelopmentproject.ui.common.NoInternetState
+import com.example.mobiledevelopmentproject.ui.common.OfflineBanner
 import com.example.mobiledevelopmentproject.ui.common.formatDate
 import com.example.mobiledevelopmentproject.ui.common.formatDistance
 import com.example.mobiledevelopmentproject.ui.common.formatPrice
@@ -97,10 +99,14 @@ fun BagDetailScreen(
 
     // De achtergrond loopt door onder de statusbalk, zoals de foto in het ontwerp.
     Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
-        // Precies één van de vier: laden, verwijderd, fout of het pakket.
+        // Precies één van de vijf: laden, verwijderd, geen internet, fout of het pakket.
         when {
             uiState.isLoading -> LoadingContent(onBackClick = onBackClick)
             uiState.isDeleted -> DeletedContent(onBackClick = onBackClick)
+            uiState.showNoInternet -> NoInternetContent(
+                onRetryClick = viewModel::onRetry,
+                onBackClick = onBackClick
+            )
             error != null || bag == null -> ErrorContent(
                 messageRes = error ?: R.string.error_bag_load_failed,
                 onRetryClick = viewModel::onRetry,
@@ -225,7 +231,7 @@ private fun BagInfo(state: BagDetailUiState, bag: Bag) {
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         if (state.isOffline) {
-            OfflineBanner()
+            OfflineBanner(text = stringResource(R.string.bag_detail_offline))
         }
         state.unavailableReason?.let { reason ->
             UnavailableBanner(messageRes = reason.message)
@@ -429,33 +435,6 @@ private fun UnavailableBanner(@StringRes messageRes: Int) {
     }
 }
 
-// Geen internet: wat je ziet komt uit de cache en is misschien niet meer actueel.
-@Composable
-private fun OfflineBanner() {
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = CardShape,
-        color = WarningBackground
-    ) {
-        Row(
-            modifier = Modifier.padding(12.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Icon(
-                painter = painterResource(R.drawable.ic_info),
-                contentDescription = null,
-                tint = WarningText
-            )
-            Spacer(modifier = Modifier.width(12.dp))
-            Text(
-                text = stringResource(R.string.bag_detail_offline),
-                style = MaterialTheme.typography.bodyMedium,
-                color = WarningText
-            )
-        }
-    }
-}
-
 // Balk onderaan: aantal kiezen en "Reserveer · € 3,99".
 // K8 (Mohamed): gekoppeld aan de ViewModel. De knop toont de totaalprijs (prijs × aantal).
 @Composable
@@ -636,6 +615,21 @@ private fun DeletedContent(onBackClick: () -> Unit) {
         onButtonClick = onBackClick,
         onBackClick = onBackClick
     )
+}
+
+// Geen internet en het pakket zit niet in de cache: zelfde melding als in Ontdekken, met een terugknop.
+@Composable
+private fun NoInternetContent(onRetryClick: () -> Unit, onBackClick: () -> Unit) {
+    Box(modifier = Modifier.fillMaxSize().safeDrawingPadding()) {
+        NoInternetState(
+            title = stringResource(R.string.no_internet_title),
+            text = stringResource(R.string.bag_detail_no_internet_text),
+            retryText = stringResource(R.string.button_retry),
+            onRetryClick = onRetryClick,
+            modifier = Modifier.fillMaxSize()
+        )
+        BackButton(onBackClick = onBackClick)
+    }
 }
 
 @Composable

@@ -20,6 +20,9 @@ val ErrorBackground = Color(0xFFFDECEA)
 val WarningText = Color(0xFF8A3F00)
 val WarningBackground = Color(0xFFFDF0E3)
 
+// Cirkel achter het wifi-icoon bij "Geen internetverbinding" (ontwerp 16).
+val OfflineCircle = Color(0xFFEDF0EE)
+
 val LocationBlue = Color(0xFF2563EB)
 
 // Gevuld hartje van een favoriete winkel (K12): oranjerood, zoals in ontwerp 07.

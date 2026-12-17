@@ -3,6 +3,7 @@ package com.example.mobiledevelopmentproject.ui.map
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -66,17 +67,29 @@ private fun FloatingCard(modifier: Modifier = Modifier, content: @Composable () 
 // "Pakketten in de buurt van {gemeente}" met rechts het aantal winkels.
 // De gemeente komt uit DiscoverUiState: dezelfde als in Ontdekken.
 @Composable
-fun MapHeaderCard(state: DiscoverUiState, storeCount: Int, modifier: Modifier = Modifier) {
+fun MapHeaderCard(
+    state: DiscoverUiState,
+    storeCount: Int,
+    // false zonder internet: dan staat die melding al in een apart kaartje.
+    showCityError: Boolean,
+    onRetryCityClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
     FloatingCard(modifier = modifier) {
         Row(
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Icon(
-                painter = painterResource(R.drawable.ic_location_pin),
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary
-            )
+            // De gemeente wordt opgezocht: een spinner op de plaats van de pin.
+            if (state.isLoadingCity) {
+                CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 2.dp)
+            } else {
+                Icon(
+                    painter = painterResource(R.drawable.ic_location_pin),
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary
+                )
+            }
             Spacer(modifier = Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
                 val city = state.city
@@ -99,6 +112,20 @@ fun MapHeaderCard(state: DiscoverUiState, storeCount: Int, modifier: Modifier = 
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
+                // Waarom er geen gemeente staat, zoals in de kop van Ontdekken.
+                val cityError = state.cityError
+                if (cityError != null && showCityError) {
+                    Text(
+                        text = stringResource(cityError),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                    if (state.canRetryCity) {
+                        TextButton(onClick = onRetryCityClick, contentPadding = PaddingValues(0.dp)) {
+                            Text(text = stringResource(R.string.button_retry), fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                }
             }
             Spacer(modifier = Modifier.width(12.dp))
             Text(
@@ -259,7 +286,7 @@ private fun SheetBagRow(bag: MapBag, onClick: () -> Unit) {
 private fun MapCardsPreview() {
     MobileDevelopmentProjectTheme {
         Column {
-            MapHeaderCard(state = DiscoverUiState(hasLocation = true, city = "Mechelen"), storeCount = 3)
+            MapHeaderCard(state = DiscoverUiState(hasLocation = true, city = "Mechelen"), storeCount = 3, showCityError = true, onRetryCityClick = {})
             SelectedStoreCard(
                 store = MapStore(
                     storeId = "1",
