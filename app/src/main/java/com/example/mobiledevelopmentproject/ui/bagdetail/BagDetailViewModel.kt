@@ -15,6 +15,7 @@ import com.example.mobiledevelopmentproject.data.AuthRepository
 import com.example.mobiledevelopmentproject.data.BagRepository
 import com.example.mobiledevelopmentproject.data.FavoriteRepository
 import com.example.mobiledevelopmentproject.data.NetworkChecker
+import com.example.mobiledevelopmentproject.data.OrderRepository
 import com.example.mobiledevelopmentproject.data.PhotoEncoder
 import com.example.mobiledevelopmentproject.data.ReservationRepository
 import com.example.mobiledevelopmentproject.data.StoreRepository
@@ -110,7 +111,9 @@ class BagDetailViewModel(
     // K8 (Mohamed): voor de transactie en de ingelogde klant. Met standaardwaarde,
     // daarom hoeft de Factory onderaan niet te veranderen.
     private val reservationRepository: ReservationRepository = ReservationRepository(),
-    private val authRepository: AuthRepository = AuthRepository()
+    private val authRepository: AuthRepository = AuthRepository(),
+    // K10 (Mohamed): om een nieuwe reservatie meteen in Room te bewaren, voor Bestellingen.
+    private val orderRepository: OrderRepository
 ) : ViewModel() {
 
     // Navigation zet de argumenten van de route in de SavedStateHandle.
@@ -290,6 +293,17 @@ class BagDetailViewModel(
 
             try {
                 val reservation = reservationRepository.reserve(bag.id, customerId, quantity, customerName)
+                // K10 (Mohamed): meteen in Room, zodat de bestelling in Bestellingen staat, ook als de
+                // klant nu offline gaat (de sync met Firestore loopt enkel als Bestellingen open is).
+                // Een eigen try/catch: lukt Room niet, dan is de reservatie toch gelukt en moet
+                // de dialoog met de code gewoon verschijnen. De sync zet ze later alsnog in Room.
+                try {
+                    orderRepository.save(reservation)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    // Niets doen, zie hierboven.
+                }
                 _uiState.update {
                     it.copy(isReserving = false, reservation = reservation, quantity = 1)
                 }
@@ -409,7 +423,9 @@ class BagDetailViewModel(
                     savedStateHandle = createSavedStateHandle(),
                     networkChecker = NetworkChecker(application),
                     // K12 (Mohamed): de DAO uit de ene Room-database van de app.
-                    favoriteRepository = FavoriteRepository(AppDatabase.getInstance(application).favoriteStoreDao())
+                    favoriteRepository = FavoriteRepository(AppDatabase.getInstance(application).favoriteStoreDao()),
+                    // K10 (Mohamed): dezelfde Room-database, nu de DAO van de bestellingen.
+                    orderRepository = OrderRepository(AppDatabase.getInstance(application).cachedReservationDao())
                 )
             }
         }

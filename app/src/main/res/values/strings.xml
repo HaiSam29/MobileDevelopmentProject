@@ -211,6 +211,25 @@
     <string name="reserve_success_code_hint">Je vindt deze code ook terug bij Bestellingen.</string>
     <string name="content_description_pickup_code">Ophaalcode: %1$s</string>
 
+    <!-- Bestellingen (K10) -->
+    <string name="orders_section_active">Actief</string>
+    <string name="orders_section_past">Vroeger</string>
+    <string name="order_status_reserved">Gereserveerd</string>
+    <string name="order_status_collected">Opgehaald</string>
+    <string name="order_status_cancelled">Geannuleerd</string>
+    <string name="order_status_expired">Verlopen</string>
+    <string name="order_title_quantity">%1$s · %2$d×</string>
+    <string name="order_pickup_today">Ophalen vandaag %1$s – %2$s</string>
+    <string name="order_pickup_date">Ophalen op %1$s, %2$s – %3$s</string>
+    <string name="order_store_date">%1$s · %2$s</string>
+    <string name="orders_empty_title">Nog geen bestellingen</string>
+    <string name="orders_empty_text">Reserveer een pakket bij Ontdekken. Je ophaalcode verschijnt dan hier.</string>
+    <string name="orders_empty_button">Pakketten ontdekken</string>
+    <string name="orders_no_internet_text">Er zijn nog geen bestellingen op dit toestel bewaard. Maak verbinding met internet om ze te laden.</string>
+    <string name="orders_offline">Geen internet. Je ziet je bestellingen zoals ze op dit toestel bewaard zijn.</string>
+    <string name="orders_sync_failed">Je bestellingen konden niet geladen worden.</string>
+    <string name="orders_sync_failed_banner">Bijwerken mislukt. Je ziet de laatst bewaarde bestellingen.</string>
+
     <!-- Categorieën van een winkel -->
     <string name="category_bakery">Bakker</string>
     <string name="category_supermarket">Supermarkt</string>

@@ -103,7 +103,8 @@ fun CustomerMainScreen(
                 )
             }
             composable(CustomerTab.ORDERS.route) {
-                OrdersScreen()
+                // K10 (Mohamed): de knop bij een lege lijst brengt de klant naar Ontdekken.
+                OrdersScreen(onDiscoverClick = { tabNavController.navigateToTab(CustomerTab.DISCOVER) })
             }
             composable(CustomerTab.FAVORITES.route) {
                 FavoritesScreen()
