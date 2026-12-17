@@ -319,7 +319,7 @@ private fun MyStoreForm(
         if (uiState.saveError != null) {
             ErrorMessage(
                 messageRes = uiState.saveError,
-                modifier = scrollToError(uiState.saveError)
+                modifier = scrollToError(uiState.saveError, uiState.scrollToErrorRequest)
             )
             Spacer(modifier = Modifier.height(12.dp))
         }

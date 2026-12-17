@@ -23,6 +23,9 @@ data class LoginUiState(
     @StringRes val emailError: Int? = null,
     @StringRes val passwordError: Int? = null,
     @StringRes val generalError: Int? = null,
+    // Verhoogt bij elke mislukte poging. Het scherm scrolt dan opnieuw naar de fout, ook als het
+    // dezelfde fout is. Zelfde teller als in Mijn winkel.
+    val scrollToErrorRequest: Int = 0,
     val isLoading: Boolean = false,
     val isSuccess: Boolean = false
 )
@@ -70,7 +73,13 @@ class LoginViewModel(
         val passwordError = if (state.password.isEmpty()) R.string.error_password_required else null
 
         if (emailError != null || passwordError != null) {
-            _uiState.update { it.copy(emailError = emailError, passwordError = passwordError) }
+            _uiState.update {
+                it.copy(
+                    emailError = emailError,
+                    passwordError = passwordError,
+                    scrollToErrorRequest = it.scrollToErrorRequest + 1
+                )
+            }
             return
         }
 
@@ -84,10 +93,10 @@ class LoginViewModel(
                 // De coroutine wordt gestopt (scherm weg), dat is geen fout.
                 throw e
             } catch (e: FirebaseException) {
-                _uiState.update { it.copy(isLoading = false, generalError = e.toErrorMessage()) }
+                _uiState.update { it.copy(isLoading = false, generalError = e.toErrorMessage(), scrollToErrorRequest = it.scrollToErrorRequest + 1) }
             } catch (e: Exception) {
                 // Vangnet: elke andere fout geeft een algemene melding in plaats van een crash.
-                _uiState.update { it.copy(isLoading = false, generalError = R.string.error_general) }
+                _uiState.update { it.copy(isLoading = false, generalError = R.string.error_general, scrollToErrorRequest = it.scrollToErrorRequest + 1) }
             }
         }
     }

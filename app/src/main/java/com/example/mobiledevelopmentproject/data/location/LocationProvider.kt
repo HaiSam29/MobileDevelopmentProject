@@ -2,7 +2,10 @@ package com.example.mobiledevelopmentproject.data.location
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.location.Location
 import android.location.LocationManager
@@ -11,6 +14,9 @@ import android.os.CancellationSignal
 import androidx.core.content.ContextCompat
 import androidx.core.location.LocationManagerCompat
 import com.example.mobiledevelopmentproject.data.model.MapPoint
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.coroutines.resume
@@ -53,6 +59,28 @@ class LocationProvider(context: Context) {
 
     // true als de locatie aanstaat in de instellingen van het toestel.
     fun isLocationEnabled(): Boolean = LocationManagerCompat.isLocationEnabled(locationManager)
+
+    // Meldt meteen of de locatie aanstaat, en daarna telkens ze aan- of uitgezet wordt.
+    // Zelfde idee als NetworkChecker.observeOnline: callbackFlow maakt een Flow van de broadcasts
+    // van Android, en awaitClose meldt de receiver weer af.
+    // Geen distinctUntilChanged: GPS en netwerk geven elk een broadcast, en pas bij de laatste
+    // zijn ze zeker allebei klaar om een locatie op te vragen.
+    fun observeLocationEnabled(): Flow<Boolean> = callbackFlow {
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) {
+                trySend(isLocationEnabled())
+            }
+        }
+        // NOT_EXPORTED: enkel het systeem mag dit sturen, geen andere apps.
+        ContextCompat.registerReceiver(
+            appContext,
+            receiver,
+            IntentFilter(LocationManager.PROVIDERS_CHANGED_ACTION),
+            ContextCompat.RECEIVER_NOT_EXPORTED
+        )
+        trySend(isLocationEnabled())
+        awaitClose { appContext.unregisterReceiver(receiver) }
+    }
 
     // MissingPermission: we controleren de toestemming bovenaan zelf,
     // en vangen een SecurityException op als ze intussen toch weg is.

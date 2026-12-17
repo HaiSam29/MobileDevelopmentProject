@@ -140,7 +140,7 @@ private fun RegisterContent(
                     value = uiState.name,
                     onValueChange = onNameChange,
                     placeholder = stringResource(R.string.hint_name),
-                    modifier = scrollToError(uiState.nameError),
+                    modifier = scrollToError(uiState.nameError, uiState.scrollToErrorRequest),
                     errorRes = uiState.nameError,
                     keyboardOptions = KeyboardOptions(
                         capitalization = KeyboardCapitalization.Words,
@@ -154,7 +154,10 @@ private fun RegisterContent(
                     onValueChange = onEmailChange,
                     placeholder = stringResource(R.string.hint_email),
                     // Staan er meer fouten, dan scrollen we naar de eerste.
-                    modifier = scrollToError(uiState.emailError.takeIf { uiState.nameError == null }),
+                    modifier = scrollToError(
+                        uiState.emailError.takeIf { uiState.nameError == null },
+                        uiState.scrollToErrorRequest
+                    ),
                     errorRes = uiState.emailError,
                     keyboardOptions = KeyboardOptions(
                         keyboardType = KeyboardType.Email,
@@ -169,7 +172,8 @@ private fun RegisterContent(
                     onValueChange = onPasswordChange,
                     placeholder = stringResource(R.string.hint_new_password),
                     modifier = scrollToError(
-                        uiState.passwordError.takeIf { uiState.nameError == null && uiState.emailError == null }
+                        uiState.passwordError.takeIf { uiState.nameError == null && uiState.emailError == null },
+                        uiState.scrollToErrorRequest
                     ),
                     errorRes = uiState.passwordError,
                     keyboardOptions = KeyboardOptions(
@@ -196,7 +200,7 @@ private fun RegisterContent(
                 if (uiState.generalError != null) {
                     ErrorMessage(
                         messageRes = uiState.generalError,
-                        modifier = scrollToError(uiState.generalError)
+                        modifier = scrollToError(uiState.generalError, uiState.scrollToErrorRequest)
                     )
                     Spacer(modifier = Modifier.height(12.dp))
                 }

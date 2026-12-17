@@ -16,6 +16,7 @@ import com.example.mobiledevelopmentproject.data.StoreRepository
 import com.example.mobiledevelopmentproject.data.cleanStreet
 import com.example.mobiledevelopmentproject.data.isValidBelgianPostcode
 import com.example.mobiledevelopmentproject.data.local.AppDatabase
+import com.example.mobiledevelopmentproject.data.model.GeocodedAddress
 import com.example.mobiledevelopmentproject.data.model.MapPoint
 import com.example.mobiledevelopmentproject.data.model.Store
 import com.example.mobiledevelopmentproject.data.model.StoreCategory
@@ -67,7 +68,8 @@ data class MyStoreUiState(
     @StringRes val streetError: Int? = null,
     @StringRes val postcodeError: Int? = null,
     @StringRes val cityError: Int? = null,
-    // Verhoogt telkens opslaan niet kan door foute velden. Het scherm scrolt dan naar de eerste fout.
+    // Verhoogt telkens opslaan mislukt. Het scherm scrolt dan naar de eerste fout bij een veld,
+    // of naar de melding boven de knop.
     // Een teller, zoals recenterRequest: zo werkt ook twee keer na elkaar dezelfde fout.
     val scrollToErrorRequest: Int = 0,
     // Algemene foutmeldingen
@@ -117,6 +119,10 @@ class MyStoreViewModel(
     // anders kan een oud antwoord later binnenkomen en de pin of het adres overschrijven.
     private var lookupJob: Job? = null
 
+    // De pin waarvan we het adres niet konden opzoeken omdat er geen internet was, of null.
+    // Komt het internet terug, dan zoeken we het alsnog op (zie retryPendingAddress).
+    private var pendingAddressPin: MapPoint? = null
+
     // De winkel zoals ze nu in Firestore staat (na laden of opslaan).
     // Zo zien we bij opslaan of de naam of de locatie echt veranderd is.
     private var savedStore: Store? = null
@@ -131,12 +137,14 @@ class MyStoreViewModel(
     // Komt het internet terug, dan wissen we de meldingen "Geen internetverbinding".
     // Is het laden mislukt, dan laden we ook vanzelf opnieuw. Enkel na een laadfout:
     // dan is er nog geen formulier, dus we overschrijven nooit iets.
+    // Staat er een pin zonder adres, dan zoeken we dat adres opnieuw op.
     private fun observeNetwork() {
         viewModelScope.launch {
             networkChecker.observeOnline().collect { online ->
                 if (online) {
                     _uiState.update { it.withoutNetworkErrors() }
                     if (_uiState.value.loadError != null) loadStore()
+                    retryPendingAddress()
                 }
             }
         }
@@ -202,6 +210,10 @@ class MyStoreViewModel(
         // Tijdens het opslaan ligt de pin vast, anders hoort hij niet bij de bewaarde winkel.
         if (_uiState.value.isSaving) return
 
+        // Het adres van vóór deze pin, zie showLookupError.
+        val before = _uiState.value
+        pendingAddressPin = null
+
         _uiState.update {
             it.copy(
                 pin = point,
@@ -236,11 +248,12 @@ class MyStoreViewModel(
                     )
                 }
             } catch (e: GeocodingException) {
-                showLookupError(e.toErrorMessage())
+                if (e.reason == GeocodingException.Reason.NO_INTERNET) pendingAddressPin = point
+                showLookupError(e.toErrorMessage(), before)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                showLookupError(R.string.error_general)
+                showLookupError(R.string.error_general, before)
             }
         }
     }
@@ -248,15 +261,49 @@ class MyStoreViewModel(
     // De pin blijft staan, de handelaar kan het adres zelf intypen.
     // De velden worden leeggemaakt: het oude adres hoort niet bij de nieuwe pin.
     // Zo vangt de validatie het op als de handelaar meteen op Opslaan drukt.
-    private fun showLookupError(@StringRes error: Int) {
+    // Wat de handelaar tijdens het opzoeken zelf typte (anders dan before), blijft staan.
+    private fun showLookupError(@StringRes error: Int, before: MyStoreUiState) {
         _uiState.update {
             it.copy(
-                street = "",
-                postcode = "",
-                city = "",
+                street = if (it.street == before.street) "" else it.street,
+                postcode = if (it.postcode == before.postcode) "" else it.postcode,
+                city = if (it.city == before.city) "" else it.city,
                 isLookingUpAddress = false,
                 addressLookupError = error
             )
+        }
+    }
+
+    // Het internet is terug: zoek het adres van de pin alsnog op. Anders dan bij een nieuwe pin vullen
+    // we enkel lege velden in: wat de handelaar intussen zelf typte, overschrijven we nooit.
+    private fun retryPendingAddress() {
+        val point = pendingAddressPin ?: return
+        val current = _uiState.value
+        // Alles al ingevuld (dus ook tijdens het opslaan): een aanvraag heeft geen zin meer.
+        if (current.street.isNotBlank() && current.postcode.isNotBlank() && current.city.isNotBlank()) {
+            pendingAddressPin = null
+            return
+        }
+
+        _uiState.update { it.copy(isLookingUpAddress = true, addressLookupError = null) }
+
+        lookupJob?.cancel()
+        lookupJob = viewModelScope.launch {
+            try {
+                val address = geocodingRepository.getStreetAddress(point.latitude, point.longitude)
+                pendingAddressPin = null
+                // Pas hier kijken welke velden leeg zijn: de handelaar kan tijdens het opzoeken typen.
+                _uiState.update { it.withEmptyFieldsFrom(address) }
+            } catch (e: GeocodingException) {
+                // Nog altijd geen internet: de pin blijft wachten op de volgende keer.
+                if (e.reason != GeocodingException.Reason.NO_INTERNET) pendingAddressPin = null
+                _uiState.update { it.copy(isLookingUpAddress = false, addressLookupError = e.toErrorMessage()) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                pendingAddressPin = null
+                _uiState.update { it.copy(isLookingUpAddress = false, addressLookupError = R.string.error_general) }
+            }
         }
     }
 
@@ -290,6 +337,8 @@ class MyStoreViewModel(
         }
 
         val state = _uiState.value
+        // De pin komt nu van het getypte adres: de vorige pin hoeft geen adres meer.
+        pendingAddressPin = null
         lookupJob?.cancel()
         lookupJob = viewModelScope.launch {
             try {
@@ -340,13 +389,13 @@ class MyStoreViewModel(
 
         val validated = state.validate()
         if (validated.hasFieldErrors()) {
-            _uiState.value = validated.copy(scrollToErrorRequest = state.scrollToErrorRequest + 1)
+            _uiState.value = validated.withScrollToError()
             return
         }
 
         val uid = authRepository.currentUserId()
         if (uid == null) {
-            _uiState.update { it.copy(saveError = R.string.error_general) }
+            _uiState.update { it.copy(saveError = R.string.error_general).withScrollToError() }
             return
         }
 
@@ -354,7 +403,7 @@ class MyStoreViewModel(
         // wachtrij zetten en later toch opslaan, terwijl we "geen internet" gemeld hebben.
         if (!networkChecker.isOnline()) {
             // Eerst de andere "Geen internetverbinding" weg, anders staat dezelfde melding er twee keer.
-            _uiState.update { it.withoutNetworkErrors().copy(saveError = R.string.error_no_internet) }
+            _uiState.update { it.withoutNetworkErrors().copy(saveError = R.string.error_no_internet).withScrollToError() }
             return
         }
 
@@ -390,11 +439,11 @@ class MyStoreViewModel(
                     it.copy(isSaving = false, isSaved = true, addressLookupError = null, addressSearchError = null)
                 }
             } catch (e: FirebaseException) {
-                _uiState.update { it.copy(isSaving = false, saveError = e.toErrorMessage()) }
+                _uiState.update { it.copy(isSaving = false, saveError = e.toErrorMessage()).withScrollToError() }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _uiState.update { it.copy(isSaving = false, saveError = R.string.error_general) }
+                _uiState.update { it.copy(isSaving = false, saveError = R.string.error_general).withScrollToError() }
             }
         }
     }
@@ -448,6 +497,25 @@ private fun MyStoreUiState.withStore(store: Store): MyStoreUiState {
         isLoadingStore = false
     )
 }
+
+// Vult enkel de velden in die nog leeg zijn. De hint "automatisch ingevuld" klopt enkel als het hele
+// adres van de kaart komt.
+private fun MyStoreUiState.withEmptyFieldsFrom(address: GeocodedAddress): MyStoreUiState {
+    val allEmpty = street.isBlank() && postcode.isBlank() && city.isBlank()
+    return copy(
+        street = street.ifBlank { address.street },
+        postcode = postcode.ifBlank { address.postcode.orEmpty() },
+        city = city.ifBlank { address.city },
+        streetError = if (street.isBlank()) null else streetError,
+        postcodeError = if (postcode.isBlank()) null else postcodeError,
+        cityError = if (city.isBlank()) null else cityError,
+        isLookingUpAddress = false,
+        addressAutoFilled = allEmpty
+    )
+}
+
+private fun MyStoreUiState.withScrollToError(): MyStoreUiState =
+    copy(scrollToErrorRequest = scrollToErrorRequest + 1)
 
 // Wist "Geen internetverbinding" bij de kaart, bij "Toon op kaart" en bij Opslaan. Andere fouten blijven.
 // loadError hoort hier niet bij: die verdwijnt pas als de winkel echt geladen is.

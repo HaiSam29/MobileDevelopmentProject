@@ -19,6 +19,9 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -120,7 +123,43 @@ class MapViewModel(
                 _uiState.update { it.copy(isOffline = !online) }
             }
         }
+
+        observeLocationEnabled()
     }
+
+    // Zet de klant de locatie aan of uit via het snelmenu, dan komt er geen ON_RESUME.
+    // Daarom luisteren we hier zelf, maar enkel zolang een scherm naar uiState kijkt
+    // (collectAsStateWithLifecycle stopt op de achtergrond). Op de achtergrond geeft Android geen
+    // locatie: ophalen zou dan ten onrechte "niet gevonden" geven.
+    // collectLatest stopt het luisteren zodra er geen kijkers meer zijn.
+    private fun observeLocationEnabled() {
+        viewModelScope.launch {
+            _uiState.subscriptionCount
+                .map { count -> count > 0 }
+                .distinctUntilChanged()
+                .collectLatest { isVisible ->
+                    if (isVisible) {
+                        locationProvider.observeLocationEnabled().collect { onLocationEnabledChanged(it) }
+                    }
+                }
+        }
+    }
+
+    private fun onLocationEnabledChanged(enabled: Boolean) {
+        val state = _uiState.value
+        if (enabled) {
+            // Enkel als we op de locatie wachtten. Staat er al een locatie of pin, dan blijft die staan.
+            if (isWaitingForLocationOn(state) && locationProvider.hasAnyLocation()) fetchMyLocation()
+        } else if (state.mode == LocationMode.LOADING) {
+            // Uitgezet tijdens het zoeken: meteen melden in plaats van te wachten tot de tijd om is.
+            locationJob?.cancel()
+            showUnavailable(R.string.error_location_off)
+        }
+    }
+
+    // Het scherm toont "Locatie staat uit op je toestel".
+    private fun isWaitingForLocationOn(state: MapUiState): Boolean =
+        state.mode == LocationMode.UNAVAILABLE && state.locationError == R.string.error_location_off
 
     // canAskAgain komt overal van shouldShowRequestPermissionRationale(FINE) van de Activity:
     // false = Android toont het venster niet meer, óf we hebben nog nooit gevraagd.
@@ -194,6 +233,13 @@ class MapViewModel(
     // en als de klant terugkomt uit de instellingen.
     // Is de toestemming of de locatie van het toestel intussen veranderd, dan werken we het scherm bij. Anders blijft alles zoals het was.
     fun onScreenResumed(canAskAgain: Boolean) {
+        // Eerst: is een eerder gegeven toestemming ingetrokken, dan is ze niet "definitief geweigerd".
+        permissionStore.onPermissionState(
+            hasAny = locationProvider.hasAnyLocation(),
+            hasPrecise = locationProvider.hasPreciseLocation(),
+            canAskAgain = canAskAgain
+        )
+
         val state = _uiState.value
         val chosen = ChosenLocationRepository.location.value
         val waitingForPermission = state.mode == LocationMode.ASK ||
@@ -202,8 +248,7 @@ class MapViewModel(
 
         // De locatie van het toestel stond uit en staat nu weer aan. Enkel bij die fout: bij "niet gevonden"
         // zou elke rotatie opnieuw beginnen zoeken.
-        val isLocationBackOn = state.mode == LocationMode.UNAVAILABLE &&
-            state.locationError == R.string.error_location_off && locationProvider.isLocationEnabled()
+        val isLocationBackOn = isWaitingForLocationOn(state) && locationProvider.isLocationEnabled()
 
         when {
             // Toestemming gegeven in de instellingen: meteen de eigen locatie.

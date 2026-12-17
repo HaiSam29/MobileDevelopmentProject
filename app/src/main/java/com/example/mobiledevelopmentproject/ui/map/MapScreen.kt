@@ -73,8 +73,9 @@ private val MAP_BOTTOM = 40.dp
 internal val MAP_LANDSCAPE_PANEL_WIDTH = 336.dp
 // Ruimte rond de kaartjes in die kolom, voor hun schaduw.
 internal val MAP_SHADOW_SPACE = 6.dp
-// Zo ver blijft het midden van de gekozen marker onder de kaartjes: de halve marker (20 dp) en wat ruimte.
-private val SELECTED_MARKER_SPACE = 32.dp
+// Zo ver blijft de plek van de gekozen winkel onder de kaartjes: de halve marker (20 dp), tot 25 dp als hij
+// uit elkaar gezet is (zie spreadStores).
+private val SELECTED_MARKER_SPACE = 48.dp
 // Staand onderaan: de knoppen (56 dp) en de ruimte eronder. Daar tonen we bij het openen geen winkels.
 private val MAP_BUTTONS_HEIGHT = MAP_BOTTOM + 56.dp
 

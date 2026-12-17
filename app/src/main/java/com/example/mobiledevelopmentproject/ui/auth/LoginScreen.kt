@@ -121,7 +121,7 @@ private fun LoginContent(
                     value = uiState.email,
                     onValueChange = onEmailChange,
                     placeholder = stringResource(R.string.hint_email),
-                    modifier = scrollToError(uiState.emailError),
+                    modifier = scrollToError(uiState.emailError, uiState.scrollToErrorRequest),
                     errorRes = uiState.emailError,
                     keyboardOptions = KeyboardOptions(
                         keyboardType = KeyboardType.Email,
@@ -136,7 +136,10 @@ private fun LoginContent(
                     onValueChange = onPasswordChange,
                     placeholder = stringResource(R.string.hint_password),
                     // Staan er twee fouten, dan scrollen we naar de eerste.
-                    modifier = scrollToError(uiState.passwordError.takeIf { uiState.emailError == null }),
+                    modifier = scrollToError(
+                        uiState.passwordError.takeIf { uiState.emailError == null },
+                        uiState.scrollToErrorRequest
+                    ),
                     errorRes = uiState.passwordError,
                     keyboardOptions = KeyboardOptions(
                         keyboardType = KeyboardType.Password,
@@ -150,7 +153,7 @@ private fun LoginContent(
                 if (uiState.generalError != null) {
                     ErrorMessage(
                         messageRes = uiState.generalError,
-                        modifier = scrollToError(uiState.generalError)
+                        modifier = scrollToError(uiState.generalError, uiState.scrollToErrorRequest)
                     )
                     Spacer(modifier = Modifier.height(12.dp))
                 }

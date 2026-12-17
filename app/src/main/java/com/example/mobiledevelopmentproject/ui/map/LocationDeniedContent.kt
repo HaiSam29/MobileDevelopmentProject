@@ -1,8 +1,10 @@
 package com.example.mobiledevelopmentproject.ui.map
 
+import android.content.res.Configuration
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -21,11 +23,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.example.mobiledevelopmentproject.R
 import com.example.mobiledevelopmentproject.ui.theme.MobileDevelopmentProjectTheme
@@ -74,8 +78,20 @@ fun LocationDeniedContent(
             }
         }
     ) {
-        LocationOffIcon()
-        Spacer(modifier = Modifier.height(locationIconSpacing()))
+        if (LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE) {
+            LandscapeExplanation()
+        } else {
+            PortraitExplanation()
+        }
+    }
+}
+
+// Staand: alles onder elkaar, zoals in ontwerp 13.
+@Composable
+private fun PortraitExplanation() {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        LocationOffIcon(size = 112.dp, iconSize = 40.dp)
+        Spacer(modifier = Modifier.height(32.dp))
         Text(
             text = stringResource(R.string.location_denied_title),
             style = MaterialTheme.typography.headlineMedium,
@@ -90,16 +106,41 @@ fun LocationDeniedContent(
             textAlign = TextAlign.Center
         )
         Spacer(modifier = Modifier.height(24.dp))
-        HowToCard()
+        HowToCard(padding = 16.dp)
+    }
+}
+
+// Liggend is er weinig hoogte: het icoon staat klein naast de titel en de tekst is kleiner.
+// Zo past ook "Zo zet je het aan" op het scherm zonder te scrollen.
+@Composable
+private fun LandscapeExplanation() {
+    Column {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            LocationOffIcon(size = 40.dp, iconSize = 20.dp)
+            Spacer(modifier = Modifier.width(12.dp))
+            Text(
+                text = stringResource(R.string.location_denied_title),
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold
+            )
+        }
+        Spacer(modifier = Modifier.height(8.dp))
+        Text(
+            text = stringResource(R.string.location_denied_text),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Spacer(modifier = Modifier.height(12.dp))
+        HowToCard(padding = 12.dp)
     }
 }
 
 // Pin met een streep erdoor in een lichtoranje cirkel (zelfde kleuren als de melding bij benadering).
 @Composable
-private fun LocationOffIcon() {
+private fun LocationOffIcon(size: Dp, iconSize: Dp) {
     Box(
         modifier = Modifier
-            .size(locationIconSize())
+            .size(size)
             .clip(CircleShape)
             .background(WarningBackground),
         contentAlignment = Alignment.Center
@@ -108,20 +149,20 @@ private fun LocationOffIcon() {
             painter = painterResource(R.drawable.ic_location_off),
             contentDescription = null,
             tint = WarningText,
-            modifier = Modifier.size(40.dp)
+            modifier = Modifier.size(iconSize)
         )
     }
 }
 
 // Grijs kader met de weg naar de juiste instelling.
 @Composable
-private fun HowToCard() {
+private fun HowToCard(padding: Dp) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
         color = MaterialTheme.colorScheme.surfaceVariant
     ) {
-        Column(modifier = Modifier.padding(16.dp)) {
+        Column(modifier = Modifier.padding(padding)) {
             Text(
                 text = stringResource(R.string.location_denied_how_title),
                 style = MaterialTheme.typography.titleSmall,

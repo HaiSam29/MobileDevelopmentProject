@@ -33,6 +33,9 @@ data class RegisterUiState(
     @StringRes val emailError: Int? = null,
     @StringRes val passwordError: Int? = null,
     @StringRes val generalError: Int? = null,
+    // Verhoogt bij elke mislukte poging. Het scherm scrolt dan opnieuw naar de fout, ook als het
+    // dezelfde fout is. Zelfde teller als in Mijn winkel.
+    val scrollToErrorRequest: Int = 0,
     val isLoading: Boolean = false,
     val isSuccess: Boolean = false
 )
@@ -94,7 +97,8 @@ class RegisterViewModel(
                 it.copy(
                     nameError = nameError,
                     emailError = emailError,
-                    passwordError = passwordError
+                    passwordError = passwordError,
+                    scrollToErrorRequest = it.scrollToErrorRequest + 1
                 )
             }
             return
@@ -102,7 +106,7 @@ class RegisterViewModel(
 
         // Zonder internet beginnen we er niet aan, zoals bij Mijn winkel: geen half gemaakt account.
         if (!networkChecker.isOnline()) {
-            _uiState.update { it.copy(generalError = R.string.error_no_internet) }
+            _uiState.update { it.copy(generalError = R.string.error_no_internet, scrollToErrorRequest = it.scrollToErrorRequest + 1) }
             return
         }
 
@@ -116,10 +120,10 @@ class RegisterViewModel(
                 // De coroutine wordt gestopt (scherm weg), dat is geen fout.
                 throw e
             } catch (e: FirebaseException) {
-                _uiState.update { it.withError(e).copy(isLoading = false) }
+                _uiState.update { it.withError(e).copy(isLoading = false, scrollToErrorRequest = it.scrollToErrorRequest + 1) }
             } catch (e: Exception) {
                 // Vangnet: elke andere fout geeft een algemene melding in plaats van een crash.
-                _uiState.update { it.copy(isLoading = false, generalError = R.string.error_general) }
+                _uiState.update { it.copy(isLoading = false, generalError = R.string.error_general, scrollToErrorRequest = it.scrollToErrorRequest + 1) }
             }
         }
     }
