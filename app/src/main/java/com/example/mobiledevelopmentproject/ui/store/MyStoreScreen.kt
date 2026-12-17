@@ -8,16 +8,22 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
@@ -36,6 +42,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.ScaffoldDefaults
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
@@ -49,13 +56,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -64,11 +72,22 @@ import com.example.mobiledevelopmentproject.data.model.StoreCategory
 import com.example.mobiledevelopmentproject.ui.auth.ErrorMessage
 import com.example.mobiledevelopmentproject.ui.auth.LabeledTextField
 import com.example.mobiledevelopmentproject.ui.auth.LoadingButton
+import com.example.mobiledevelopmentproject.ui.auth.neutralFocus
 import com.example.mobiledevelopmentproject.ui.common.NoInternetState
 import com.example.mobiledevelopmentproject.ui.discover.LogoutIconButton
 import com.example.mobiledevelopmentproject.ui.map.PinMap
 
 private val MAP_HEIGHT = 220.dp
+
+// De marge links en rechts, voor de titel én het formulier. union neemt de grootste van de twee:
+// onze 24 dp of de camera-uitsparing van een liggend toestel. Opgeteld begon het formulier te ver
+// naar rechts, en niet op dezelfde lijn als de titel.
+@Composable
+private fun Modifier.storeHorizontalPadding(end: Dp = 24.dp): Modifier = windowInsetsPadding(
+    WindowInsets.safeDrawing
+        .only(WindowInsetsSides.Horizontal)
+        .union(WindowInsets(left = 24.dp, right = end))
+)
 
 // Koppelt de ViewModel aan het scherm.
 @Composable
@@ -92,7 +111,9 @@ fun MyStoreScreen(
     Scaffold(
         containerColor = MaterialTheme.colorScheme.surface,
         topBar = { MyStoreTopBar(logoutEnabled = !uiState.isSaving, onLogoutClick = onLogoutClick) },
-        snackbarHost = { SnackbarHost(snackbarHostState) }
+        snackbarHost = { SnackbarHost(snackbarHostState) },
+        // Enkel boven en onder: links en rechts regelt storeHorizontalPadding.
+        contentWindowInsets = ScaffoldDefaults.contentWindowInsets.only(WindowInsetsSides.Vertical)
     ) { innerPadding ->
         val contentModifier = Modifier
             .fillMaxSize()
@@ -131,7 +152,8 @@ private fun MyStoreTopBar(logoutEnabled: Boolean, onLogoutClick: () -> Unit) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 24.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
+                .storeHorizontalPadding(end = 12.dp)
+                .padding(vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
@@ -174,13 +196,16 @@ private fun MyStoreForm(
     viewModel: MyStoreViewModel,
     modifier: Modifier
 ) {
-    val focusManager = LocalFocusManager.current
+    // Sluit het toetsenbord na Klaar of een knop, zie neutralFocus.
+    val formFocus = remember { FocusRequester() }
 
     Column(
         modifier = modifier
             .imePadding()
+            .neutralFocus(formFocus)
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 24.dp, vertical = 16.dp)
+            .storeHorizontalPadding()
+            .padding(vertical = 16.dp)
     ) {
         LabeledTextField(
             label = stringResource(R.string.label_store_name),
@@ -255,7 +280,7 @@ private fun MyStoreForm(
                     // Klaar in het laatste adresveld doet hetzelfde als de knop "Toon op kaart".
                     keyboardActions = KeyboardActions(
                         onDone = {
-                            focusManager.clearFocus()
+                            formFocus.requestFocus()
                             viewModel.onShowOnMapClick()
                         }
                     )
@@ -268,7 +293,7 @@ private fun MyStoreForm(
             enabled = uiState.canSearchAddress,
             isLoading = uiState.isSearchingAddress,
             onClick = {
-                focusManager.clearFocus()
+                formFocus.requestFocus()
                 viewModel.onShowOnMapClick()
             }
         )
@@ -285,7 +310,7 @@ private fun MyStoreForm(
             text = stringResource(R.string.button_save),
             isLoading = uiState.isSaving || uiState.isLookingUpAddress || uiState.isSearchingAddress,
             onClick = {
-                focusManager.clearFocus()
+                formFocus.requestFocus()
                 viewModel.save()
             }
         )

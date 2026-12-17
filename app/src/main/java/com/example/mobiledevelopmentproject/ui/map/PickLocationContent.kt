@@ -1,13 +1,20 @@
 package com.example.mobiledevelopmentproject.ui.map
 
+import android.content.res.Configuration
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -17,6 +24,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -41,33 +50,84 @@ fun PickLocationContent(
     onUsePinClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    // De balk staat ónder de kaart en niet erover: zo blijft de verplichte bronvermelding
-    // van OpenStreetMap (rechtsonder op de kaart) altijd zichtbaar.
-    Column(modifier = modifier) {
-        Box(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth()
+    if (LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE) {
+        // Liggend: kop en knop links, de kaart rechts over de volle hoogte. Boven en onder
+        // elkaar bedekte de kop de kaart en bleef er te weinig hoogte over om een pin te zetten.
+        Row(
+            modifier = modifier.padding(horizontal = MAP_MARGIN, vertical = MAP_MARGIN_LANDSCAPE_VERTICAL),
+            horizontalArrangement = Arrangement.spacedBy(MAP_MARGIN)
         ) {
+            Column(
+                modifier = Modifier
+                    .width(MAP_LANDSCAPE_PANEL_WIDTH)
+                    .fillMaxHeight()
+            ) {
+                // Na een weigering en zonder internet is de kop hoger: dan scrolt hij, de knop blijft staan.
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .verticalScroll(rememberScrollState())
+                ) {
+                    PickLocationHeader(
+                        permissionDenied = permissionDenied,
+                        isOffline = isOffline,
+                        onBackClick = onBackClick,
+                        // Anders snijdt verticalScroll de schaduw af.
+                        modifier = Modifier.padding(MAP_SHADOW_SPACE)
+                    )
+                }
+                Spacer(modifier = Modifier.height(MAP_SPACING))
+                UsePinButton(
+                    enabled = pin != null,
+                    onClick = onUsePinClick,
+                    modifier = Modifier.padding(horizontal = MAP_SHADOW_SPACE)
+                )
+            }
             PinMap(
                 pin = pin,
                 center = center,
                 zoom = zoom,
                 onPinPlaced = onPinPlaced,
                 onPositionChange = onPositionChange,
-                modifier = Modifier.fillMaxSize()
-            )
-            PickLocationHeader(
-                permissionDenied = permissionDenied,
-                isOffline = isOffline,
-                onBackClick = onBackClick,
                 modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .padding(16.dp)
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .clip(MapShape)
             )
         }
-
-        UsePinBar(enabled = pin != null, onClick = onUsePinClick)
+    } else {
+        // Dezelfde marge en afgeronde hoeken als de Kaart-tab.
+        // De knop staat ónder de kaart en niet erover: zo blijft de verplichte bronvermelding
+        // van OpenStreetMap (rechtsonder op de kaart) altijd zichtbaar.
+        Column(
+            modifier = modifier.padding(MAP_MARGIN),
+            verticalArrangement = Arrangement.spacedBy(MAP_MARGIN)
+        ) {
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .clip(MapShape)
+            ) {
+                PinMap(
+                    pin = pin,
+                    center = center,
+                    zoom = zoom,
+                    onPinPlaced = onPinPlaced,
+                    onPositionChange = onPositionChange,
+                    modifier = Modifier.fillMaxSize()
+                )
+                PickLocationHeader(
+                    permissionDenied = permissionDenied,
+                    isOffline = isOffline,
+                    onBackClick = onBackClick,
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .padding(MAP_EDGE)
+                )
+            }
+            UsePinButton(enabled = pin != null, onClick = onUsePinClick)
+        }
     }
 }
 
@@ -127,23 +187,17 @@ private fun PickLocationHeader(
     }
 }
 
-// Witte balk onder de kaart met de knop. Uitgeschakeld zolang er nog geen pin staat.
+// "Gebruik deze locatie". Uitgeschakeld zolang er nog geen pin staat.
 @Composable
-private fun UsePinBar(enabled: Boolean, onClick: () -> Unit) {
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shadowElevation = 8.dp
+private fun UsePinButton(enabled: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    Button(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = modifier
+            .fillMaxWidth()
+            .height(56.dp),
+        shape = RoundedCornerShape(16.dp)
     ) {
-        Button(
-            onClick = onClick,
-            enabled = enabled,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp)
-                .height(56.dp),
-            shape = RoundedCornerShape(16.dp)
-        ) {
-            Text(text = stringResource(R.string.button_use_location), fontWeight = FontWeight.SemiBold)
-        }
+        Text(text = stringResource(R.string.button_use_location), fontWeight = FontWeight.SemiBold)
     }
 }

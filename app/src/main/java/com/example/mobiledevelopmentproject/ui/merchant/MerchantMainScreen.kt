@@ -32,6 +32,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.example.mobiledevelopmentproject.R
 import com.example.mobiledevelopmentproject.ui.store.MyStoreScreen
+import com.example.mobiledevelopmentproject.ui.store.MyStoreViewModel
 
 // De twee tabs van de handelaar, in de volgorde van de navigatiebalk.
 enum class MerchantTab(
@@ -74,6 +75,11 @@ fun MerchantMainScreen(
         return
     }
 
+    // Hier gemaakt en niet in de tab zelf: de ViewModel hoort dan bij het handelaarsscherm.
+    // De Terug-knop haalt de tab "Mijn winkel" van de back-stack, en daarmee ook een ViewModel van
+    // die tab. Niet-opgeslagen wijzigingen waren dan weg. Bij uitloggen verdwijnt hij wel.
+    val myStoreViewModel: MyStoreViewModel = viewModel(factory = MyStoreViewModel.Factory)
+
     Scaffold(
         bottomBar = { MerchantNavigationBar(tabNavController) },
         // Zie CustomerMainScreen: de schermen in de tabs doen de statusbalk zelf.
@@ -92,7 +98,8 @@ fun MerchantMainScreen(
                     onLogoutClick = {
                         homeViewModel.logout()
                         onLoggedOut()
-                    }
+                    },
+                    viewModel = myStoreViewModel
                 )
             }
             composable(MerchantTab.MY_BAGS.route) {

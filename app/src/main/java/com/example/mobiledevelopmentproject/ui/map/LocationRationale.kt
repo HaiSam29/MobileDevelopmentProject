@@ -2,21 +2,17 @@ package com.example.mobiledevelopmentproject.ui.map
 
 import androidx.annotation.StringRes
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -45,65 +41,52 @@ fun LocationRationale(
     onChooseOnMapClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .padding(24.dp)
+    LocationMessageLayout(
+        modifier = modifier,
+        buttons = {
+            Button(
+                onClick = onAllowClick,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(56.dp),
+                shape = RoundedCornerShape(16.dp)
+            ) {
+                Text(text = stringResource(R.string.button_allow_location), fontWeight = FontWeight.SemiBold)
+            }
+            OutlinedButton(
+                onClick = onChooseOnMapClick,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(56.dp),
+                shape = RoundedCornerShape(16.dp)
+            ) {
+                Text(
+                    text = stringResource(R.string.button_choose_on_map),
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+            }
+        }
     ) {
-        // De uitleg mag scrollen (bv. liggend scherm), de knoppen blijven altijd onderaan zichtbaar.
-        Column(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.Center,
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            LocationIcon()
-            Spacer(modifier = Modifier.height(32.dp))
-            Text(
-                text = stringResource(R.string.location_rationale_title),
-                style = MaterialTheme.typography.headlineMedium,
-                fontWeight = FontWeight.Bold,
-                textAlign = TextAlign.Center
-            )
-            Spacer(modifier = Modifier.height(12.dp))
-            Text(
-                text = stringResource(R.string.location_rationale_text),
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center
-            )
-            Spacer(modifier = Modifier.height(24.dp))
-            CheckRow(R.string.location_rationale_precise)
-            Spacer(modifier = Modifier.height(12.dp))
-            CheckRow(R.string.location_rationale_pin)
-        }
-
-        Spacer(modifier = Modifier.height(16.dp))
-        Button(
-            onClick = onAllowClick,
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(56.dp),
-            shape = RoundedCornerShape(16.dp)
-        ) {
-            Text(text = stringResource(R.string.button_allow_location), fontWeight = FontWeight.SemiBold)
-        }
+        LocationIcon()
+        Spacer(modifier = Modifier.height(locationIconSpacing()))
+        Text(
+            text = stringResource(R.string.location_rationale_title),
+            style = MaterialTheme.typography.headlineMedium,
+            fontWeight = FontWeight.Bold,
+            textAlign = TextAlign.Center
+        )
         Spacer(modifier = Modifier.height(12.dp))
-        OutlinedButton(
-            onClick = onChooseOnMapClick,
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(56.dp),
-            shape = RoundedCornerShape(16.dp)
-        ) {
-            Text(
-                text = stringResource(R.string.button_choose_on_map),
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurface
-            )
-        }
+        Text(
+            text = stringResource(R.string.location_rationale_text),
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center
+        )
+        Spacer(modifier = Modifier.height(24.dp))
+        CheckRow(R.string.location_rationale_precise)
+        Spacer(modifier = Modifier.height(12.dp))
+        CheckRow(R.string.location_rationale_pin)
     }
 }
 
@@ -112,7 +95,7 @@ fun LocationRationale(
 private fun LocationIcon() {
     Box(
         modifier = Modifier
-            .size(112.dp)
+            .size(locationIconSize())
             .clip(CircleShape)
             .background(MaterialTheme.colorScheme.primaryContainer),
         contentAlignment = Alignment.Center

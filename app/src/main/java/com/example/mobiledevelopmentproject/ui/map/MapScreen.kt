@@ -8,12 +8,16 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExtendedFloatingActionButton
@@ -29,11 +33,15 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -48,20 +56,25 @@ import org.osmdroid.views.CustomZoomButtonsDisplay
 import org.osmdroid.views.MapView
 
 // Afstanden op de Kaart-tab, zoals in ontwerp 04.
+// internal: de pin-kaart (PickLocationContent) gebruikt ze ook, zo zien beide kaarten er hetzelfde uit.
 // Marge rond de kaart zelf, zodat ze niet de hele ruimte inneemt.
-private val MAP_MARGIN = 16.dp
+internal val MAP_MARGIN = 16.dp
 // Liggend is het scherm laag: boven en onder een kleinere marge, dan blijft er meer kaart over.
-private val MAP_MARGIN_LANDSCAPE_VERTICAL = 8.dp
+internal val MAP_MARGIN_LANDSCAPE_VERTICAL = 8.dp
 // Afgeronde hoeken zoals de kaartjes en knoppen in de huisstijl.
-private val MapShape = RoundedCornerShape(16.dp)
+internal val MapShape = RoundedCornerShape(16.dp)
 // Marge tussen de kaartjes/knoppen en de rand van de kaart.
-private val MAP_EDGE = 12.dp
+internal val MAP_EDGE = 12.dp
 // Ruimte tussen de kaartjes onder elkaar, en tussen de twee knoppen onderaan.
-private val MAP_SPACING = 12.dp
+internal val MAP_SPACING = 12.dp
 // Onderaan meer ruimte: daar staat de verplichte bronvermelding van OpenStreetMap.
 private val MAP_BOTTOM = 40.dp
-// Liggend: zo breed mogen de kaartjes links worden (inclusief marge), zodat de knoppen rechts vrij blijven.
-private val MAP_LANDSCAPE_CARD_WIDTH = 432.dp
+// Liggend: de breedte van de kolom links met de kaartjes. De kaart krijgt de rest.
+internal val MAP_LANDSCAPE_PANEL_WIDTH = 336.dp
+// Ruimte rond de kaartjes in die kolom, voor hun schaduw.
+internal val MAP_SHADOW_SPACE = 6.dp
+// Zo ver blijft het midden van de gekozen marker onder de kaartjes: de halve marker (20 dp) en wat ruimte.
+private val SELECTED_MARKER_SPACE = 32.dp
 
 // De Kaart-tab: de locatie-flow (MapViewModel) en daarop de winkels met pakketten (StoreMapViewModel).
 // discoverViewModel is dezelfde als die van Ontdekken (gemaakt in CustomerMainScreen):
@@ -145,168 +158,203 @@ fun MapScreen(
                 modifier = contentModifier
             )
         } else {
-            // Eén OsmMap voor laden, gekozen locatie en geen locatie: zo blijft het dezelfde
-            // MapView als de mode wisselt, en springt de kaart niet terug naar het startpunt.
-            // Rond de kaart blijft een marge vrij. De kaartjes en knoppen staan óp de kaart,
-            // met een vaste afstand (MAP_EDGE) tot haar rand.
-            Box(
-                modifier = contentModifier
-                    .padding(
-                        horizontal = MAP_MARGIN,
-                        vertical = if (isLandscape) MAP_MARGIN_LANDSCAPE_VERTICAL else MAP_MARGIN
+            // Eigen val, want uiState is een gedelegeerde property ("by") en kan niet smart-cast worden.
+            val locationError = uiState.locationError
+            val selectedStore = storeState.selectedStore
+            val storeError = storeState.error
+
+            // De hoogte van de kaartjes die staand over de kaart liggen, in pixels. Liggend blijft dit 0.
+            var cardsHeight by remember { mutableIntStateOf(0) }
+            val markerSpace = with(LocalDensity.current) { SELECTED_MARKER_SPACE.roundToPx() }
+            val visibility = remember { MarkerVisibilityTracker() }
+
+            // Alle kaartjes onder elkaar: kop, meldingen en het kaartje van de gekozen winkel.
+            // Eén keer beschreven, want staand liggen ze óp de kaart en liggend ernaast.
+            val cards = @Composable {
+                if (discoverState.hasLocation) {
+                    MapHeaderCard(
+                        state = discoverState,
+                        storeCount = storeState.stores.size,
+                        showCityError = !storeState.isOffline,
+                        onRetryCityClick = discoverViewModel::onRetryCity
                     )
-                    .clip(MapShape)
-            ) {
-                OsmMap(
-                    latitude = uiState.mapCenter.latitude,
-                    longitude = uiState.mapCenter.longitude,
-                    zoom = uiState.mapZoom,
-                    modifier = Modifier.fillMaxSize(),
-                    onPositionChange = viewModel::onMapPositionChange,
-                    update = { mapView ->
-                        // De zoomknoppen van osmdroid rechts: onderaan in het midden vielen ze achter
-                        // de knop "Zelf kiezen op de kaart". Liggend bovenaan, want de knoppen staan
-                        // dan rechtsonder.
-                        mapView.zoomController.display.setPositions(
-                            false,
-                            CustomZoomButtonsDisplay.HorizontalPosition.RIGHT,
-                            if (isLandscape) {
-                                CustomZoomButtonsDisplay.VerticalPosition.TOP
-                            } else {
-                                CustomZoomButtonsDisplay.VerticalPosition.CENTER
-                            }
+                }
+
+                if (uiState.mode == LocationMode.LOADING) {
+                    LoadingLocationCard()
+                } else if (uiState.mode == LocationMode.UNAVAILABLE && locationError != null) {
+                    LocationUnavailableCard(
+                        messageRes = locationError,
+                        onRetryClick = viewModel::onRetryLocation,
+                        onChooseOnMapClick = viewModel::onChooseOnMap
+                    )
+                }
+
+                // Zonder winkels uit de cache komt hieronder al een melding met "Opnieuw proberen".
+                val showNoInternet = storeState.showNoInternet && discoverState.hasLocation
+                if (storeState.isOffline && !showNoInternet) {
+                    MapMessageCard(text = stringResource(R.string.map_offline), isError = true)
+                }
+
+                if (discoverState.hasLocation) {
+                    when {
+                        showNoInternet -> MapMessageCard(
+                            text = stringResource(R.string.map_no_internet),
+                            isError = true,
+                            actionText = stringResource(R.string.button_retry),
+                            onActionClick = storeViewModel::onRetry
                         )
-                        // Hooguit één van beide is niet null: de eigen locatie of de gekozen pin.
-                        showMyLocation(mapView, uiState.myLocation)
-                        showChosenPin(mapView, uiState.chosenPin)
-                        // Winkels: enkel de markers veranderen, de MapView blijft dezelfde.
-                        addMapTapListener(mapView, storeViewModel::onMapTap)
-                        showStoreMarkers(
-                            mapView = mapView,
-                            stores = storeState.stores,
-                            selectedStoreId = storeState.selectedStoreId,
-                            onStoreClick = storeViewModel::onStoreClick
+                        storeError != null -> MapMessageCard(
+                            text = stringResource(storeError),
+                            isError = true,
+                            actionText = stringResource(R.string.button_retry),
+                            onActionClick = storeViewModel::onRetry
                         )
-                        uiState.centerOn?.let { point ->
-                            centerMap(mapView, point, uiState.mapZoom)
-                            viewModel.onCentered()
-                        }
-                    }
-                )
-
-                // Eigen val, want uiState is een gedelegeerde property ("by") en kan niet smart-cast worden.
-                val locationError = uiState.locationError
-                val selectedStore = storeState.selectedStore
-                val storeError = storeState.error
-
-                // Alles bovenaan onder elkaar: kop, meldingen en het kaartje van de gekozen winkel.
-                // Zelfde marge tot de randen als in ontwerp 04, met ruimte tussen de kaartjes.
-                Column(
-                    modifier = if (isLandscape) {
-                        Modifier
-                            .align(Alignment.TopStart)
-                            .widthIn(max = MAP_LANDSCAPE_CARD_WIDTH)
-                            .padding(MAP_EDGE)
-                    } else {
-                        Modifier
-                            .align(Alignment.TopCenter)
-                            .fillMaxWidth()
-                            .padding(MAP_EDGE)
-                    },
-                    verticalArrangement = Arrangement.spacedBy(MAP_SPACING),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    if (discoverState.hasLocation) {
-                        MapHeaderCard(
-                            state = discoverState,
-                            storeCount = storeState.stores.size,
-                            showCityError = !storeState.isOffline,
-                            onRetryCityClick = discoverViewModel::onRetryCity
+                        storeState.isLoading -> MapMessageCard(
+                            text = stringResource(R.string.map_stores_loading),
+                            showSpinner = true
                         )
-                    }
-
-                    if (uiState.mode == LocationMode.LOADING) {
-                        LoadingLocationCard()
-                    } else if (uiState.mode == LocationMode.UNAVAILABLE && locationError != null) {
-                        LocationUnavailableCard(
-                            messageRes = locationError,
-                            onRetryClick = viewModel::onRetryLocation,
-                            onChooseOnMapClick = viewModel::onChooseOnMap
-                        )
-                    }
-
-                    // Zonder winkels uit de cache komt hieronder al een melding met "Opnieuw proberen".
-                    val showNoInternet = storeState.showNoInternet && discoverState.hasLocation
-                    if (storeState.isOffline && !showNoInternet) {
-                        MapMessageCard(text = stringResource(R.string.map_offline), isError = true)
-                    }
-
-                    if (discoverState.hasLocation) {
-                        when {
-                            showNoInternet -> MapMessageCard(
-                                text = stringResource(R.string.map_no_internet),
-                                isError = true,
-                                actionText = stringResource(R.string.button_retry),
-                                onActionClick = storeViewModel::onRetry
-                            )
-                            storeError != null -> MapMessageCard(
-                                text = stringResource(storeError),
-                                isError = true,
-                                actionText = stringResource(R.string.button_retry),
-                                onActionClick = storeViewModel::onRetry
-                            )
-                            storeState.isLoading -> MapMessageCard(
-                                text = stringResource(R.string.map_stores_loading),
-                                showSpinner = true
-                            )
-                            storeState.stores.isEmpty() -> MapMessageCard(
-                                text = stringResource(R.string.map_no_stores)
-                            )
-                        }
-                    }
-
-                    if (selectedStore != null) {
-                        SelectedStoreCard(
-                            store = selectedStore,
-                            onViewClick = {
-                                // Eén pakket: meteen naar het detail. Meer: eerst de lijst in de sheet.
-                                val onlyBag = selectedStore.bags.singleOrNull()
-                                if (onlyBag != null) {
-                                    onBagClick(onlyBag.bagId)
-                                } else {
-                                    storeViewModel.onShowBags()
-                                }
-                            }
+                        storeState.stores.isEmpty() -> MapMessageCard(
+                            text = stringResource(R.string.map_no_stores)
                         )
                     }
                 }
 
-                // De knoppen onderaan in één rij. Staand links "Zelf kiezen op de kaart" en rechts
-                // "Mijn locatie", liggend allebei rechts (de kaartjes staan dan links).
-                // Extra ruimte onderaan (MAP_BOTTOM): de bronvermelding van OpenStreetMap staat
-                // rechtsonder en moet zichtbaar blijven.
-                Row(
+                if (selectedStore != null) {
+                    SelectedStoreCard(
+                        store = selectedStore,
+                        onViewClick = {
+                            // Eén pakket: meteen naar het detail. Meer: eerst de lijst in de sheet.
+                            val onlyBag = selectedStore.bags.singleOrNull()
+                            if (onlyBag != null) {
+                                onBagClick(onlyBag.bagId)
+                            } else {
+                                storeViewModel.onShowBags()
+                            }
+                        }
+                    )
+                }
+            }
+
+            // Zelf een plek kiezen, ook met toestemming. Opent de pin-kaart. Staat staand op de kaart, liggend ernaast.
+            // Niet bij UNAVAILABLE: daar staat dezelfde knop al in het kaartje.
+            val chooseOnMapButton = @Composable {
+                if (uiState.mode != LocationMode.UNAVAILABLE) {
+                    ExtendedFloatingActionButton(onClick = viewModel::onChooseOnMap) {
+                        Text(text = stringResource(R.string.button_choose_on_map), fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            }
+
+            // Eén OsmMap voor laden, gekozen locatie en geen locatie: zo blijft het dezelfde
+            // MapView als de mode wisselt, en springt de kaart niet terug naar het startpunt.
+            // Rond de kaart blijft een marge vrij.
+            Row(
+                modifier = contentModifier.padding(
+                    horizontal = MAP_MARGIN,
+                    vertical = if (isLandscape) MAP_MARGIN_LANDSCAPE_VERTICAL else MAP_MARGIN
+                ),
+                horizontalArrangement = Arrangement.spacedBy(MAP_MARGIN)
+            ) {
+                // Liggend: de kaartjes en de knop naast de kaart, zodat ze geen marker kunnen bedekken.
+                if (isLandscape) {
+                    Column(
+                        modifier = Modifier
+                            .width(MAP_LANDSCAPE_PANEL_WIDTH)
+                            .verticalScroll(rememberScrollState())
+                            // Anders snijdt verticalScroll de schaduw van de kaartjes af.
+                            .padding(MAP_SHADOW_SPACE),
+                        verticalArrangement = Arrangement.spacedBy(MAP_SPACING),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        cards()
+                        chooseOnMapButton()
+                    }
+                }
+                Box(
                     modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .then(if (isLandscape) Modifier else Modifier.fillMaxWidth())
-                        .padding(start = MAP_EDGE, end = MAP_EDGE, bottom = MAP_BOTTOM),
-                    horizontalArrangement = Arrangement.spacedBy(MAP_SPACING),
-                    verticalAlignment = Alignment.CenterVertically
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .clip(MapShape)
                 ) {
-                    // Zelf een plek kiezen, ook met toestemming. Opent de pin-kaart.
-                    // Niet bij UNAVAILABLE: daar staat dezelfde knop al in het kaartje.
-                    if (uiState.mode != LocationMode.UNAVAILABLE) {
-                        ExtendedFloatingActionButton(onClick = viewModel::onChooseOnMap) {
-                            Text(text = stringResource(R.string.button_choose_on_map), fontWeight = FontWeight.SemiBold)
+                    OsmMap(
+                        latitude = uiState.mapCenter.latitude,
+                        longitude = uiState.mapCenter.longitude,
+                        zoom = uiState.mapZoom,
+                        modifier = Modifier.fillMaxSize(),
+                        onPositionChange = viewModel::onMapPositionChange,
+                        update = { mapView ->
+                            // De zoomknoppen van osmdroid rechts: onderaan in het midden vielen ze achter
+                            // de knop "Zelf kiezen op de kaart". Liggend bovenaan, want de knoppen staan
+                            // dan rechtsonder.
+                            mapView.zoomController.display.setPositions(
+                                false,
+                                CustomZoomButtonsDisplay.HorizontalPosition.RIGHT,
+                                if (isLandscape) {
+                                    CustomZoomButtonsDisplay.VerticalPosition.TOP
+                                } else {
+                                    CustomZoomButtonsDisplay.VerticalPosition.CENTER
+                                }
+                            )
+                            // Hooguit één van beide is niet null: de eigen locatie of de gekozen pin.
+                            showMyLocation(mapView, uiState.myLocation)
+                            showChosenPin(mapView, uiState.chosenPin)
+                            // Winkels: enkel de markers veranderen, de MapView blijft dezelfde.
+                            addMapTapListener(mapView, storeViewModel::onMapTap)
+                            showStoreMarkers(
+                                mapView = mapView,
+                                stores = storeState.stores,
+                                selectedStoreId = storeState.selectedStoreId,
+                                onStoreClick = storeViewModel::onStoreClick
+                            )
+                            uiState.centerOn?.let { point ->
+                                centerMap(mapView, point, uiState.mapZoom)
+                                viewModel.onCentered()
+                            }
+                            // Staat de gekozen marker achter de kaartjes, dan schuift de kaart op.
+                            // Enkel bij een nieuwe keuze of andere kaartjes: zelf verschuiven blijft mogelijk.
+                            if (visibility.isNew(storeState.selectedStoreId, cardsHeight) && selectedStore != null) {
+                                keepPointBelow(mapView, selectedStore.point, cardsHeight + markerSpace)
+                            }
+                        }
+                    )
+
+                    // Staand: de kaartjes over de bovenkant van de kaart, zoals in ontwerp 04.
+                    if (!isLandscape) {
+                        Column(
+                            modifier = Modifier
+                                .align(Alignment.TopCenter)
+                                .fillMaxWidth()
+                                .onSizeChanged { cardsHeight = it.height }
+                                .padding(MAP_EDGE),
+                            verticalArrangement = Arrangement.spacedBy(MAP_SPACING),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            cards()
                         }
                     }
-                    if (!isLandscape) {
-                        Spacer(modifier = Modifier.weight(1f))
+
+                    // De knoppen onderaan in één rij. Staand links "Zelf kiezen op de kaart" en rechts
+                    // "Mijn locatie". Liggend staat hier enkel "Mijn locatie".
+                    // Extra ruimte onderaan (MAP_BOTTOM): de bronvermelding van OpenStreetMap staat
+                    // rechtsonder en moet zichtbaar blijven.
+                    Row(
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .then(if (isLandscape) Modifier else Modifier.fillMaxWidth())
+                            .padding(start = MAP_EDGE, end = MAP_EDGE, bottom = MAP_BOTTOM),
+                        horizontalArrangement = Arrangement.spacedBy(MAP_SPACING),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        if (!isLandscape) {
+                            chooseOnMapButton()
+                            Spacer(modifier = Modifier.weight(1f))
+                        }
+                        MyLocationButton(
+                            isLoading = uiState.mode == LocationMode.LOADING,
+                            onClick = permission.onAllowLocation
+                        )
                     }
-                    MyLocationButton(
-                        isLoading = uiState.mode == LocationMode.LOADING,
-                        onClick = permission.onAllowLocation
-                    )
                 }
             }
         }
@@ -341,6 +389,20 @@ private fun MyLocationButton(isLoading: Boolean, onClick: () -> Unit) {
                 contentDescription = stringResource(R.string.action_my_location)
             )
         }
+    }
+}
+
+// Onthoudt voor welke winkel en welke hoogte van de kaartjes we al keken of de marker zichtbaar is.
+// De update van de kaart loopt bij elke recompositie, maar de kaart mag maar één keer opschuiven.
+// Een gewone klasse en geen mutableStateOf: het scherm hoeft niet te hertekenen als dit verandert.
+private class MarkerVisibilityTracker {
+    private var last: Pair<String?, Int>? = null
+
+    fun isNew(storeId: String?, cardsHeight: Int): Boolean {
+        val current = storeId to cardsHeight
+        if (current == last) return false
+        last = current
+        return true
     }
 }
 

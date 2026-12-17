@@ -32,10 +32,11 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -90,7 +91,8 @@ private fun RegisterContent(
     onBackClick: () -> Unit,
     onLoginClick: () -> Unit
 ) {
-    val focusManager = LocalFocusManager.current
+    // Sluit het toetsenbord bij het registreren, zie neutralFocus.
+    val formFocus = remember { FocusRequester() }
 
     // Tijdens het registreren doet ook de terugknop van het toestel niets. Anders stopt de
     // coroutine halverwege en blijft er een account zonder profiel (dus zonder rol) achter.
@@ -103,6 +105,7 @@ private fun RegisterContent(
                 .padding(innerPadding)
                 .consumeWindowInsets(innerPadding)
                 .imePadding()
+                .neutralFocus(formFocus)
                 .padding(horizontal = 24.dp)
         ) {
             // Zelfde opbouw als het inlogscherm: het formulier scrollt, de link blijft onderaan.
@@ -137,6 +140,7 @@ private fun RegisterContent(
                     value = uiState.name,
                     onValueChange = onNameChange,
                     placeholder = stringResource(R.string.hint_name),
+                    modifier = scrollToError(uiState.nameError),
                     errorRes = uiState.nameError,
                     keyboardOptions = KeyboardOptions(
                         capitalization = KeyboardCapitalization.Words,
@@ -149,6 +153,8 @@ private fun RegisterContent(
                     value = uiState.email,
                     onValueChange = onEmailChange,
                     placeholder = stringResource(R.string.hint_email),
+                    // Staan er meer fouten, dan scrollen we naar de eerste.
+                    modifier = scrollToError(uiState.emailError.takeIf { uiState.nameError == null }),
                     errorRes = uiState.emailError,
                     keyboardOptions = KeyboardOptions(
                         keyboardType = KeyboardType.Email,
@@ -162,6 +168,9 @@ private fun RegisterContent(
                     value = uiState.password,
                     onValueChange = onPasswordChange,
                     placeholder = stringResource(R.string.hint_new_password),
+                    modifier = scrollToError(
+                        uiState.passwordError.takeIf { uiState.nameError == null && uiState.emailError == null }
+                    ),
                     errorRes = uiState.passwordError,
                     keyboardOptions = KeyboardOptions(
                         keyboardType = KeyboardType.Password,
@@ -185,7 +194,10 @@ private fun RegisterContent(
                 Spacer(modifier = Modifier.height(24.dp))
 
                 if (uiState.generalError != null) {
-                    ErrorMessage(messageRes = uiState.generalError)
+                    ErrorMessage(
+                        messageRes = uiState.generalError,
+                        modifier = scrollToError(uiState.generalError)
+                    )
                     Spacer(modifier = Modifier.height(12.dp))
                 }
 
@@ -193,7 +205,7 @@ private fun RegisterContent(
                     text = stringResource(R.string.button_register),
                     isLoading = uiState.isLoading,
                     onClick = {
-                        focusManager.clearFocus()
+                        formFocus.requestFocus()
                         onRegisterClick()
                     }
                 )

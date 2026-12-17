@@ -23,10 +23,11 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -72,9 +73,10 @@ private fun LoginContent(
     onLoginClick: () -> Unit,
     onRegisterClick: () -> Unit
 ) {
-    val focusManager = LocalFocusManager.current
+    // Sluit het toetsenbord bij het inloggen, zie neutralFocus.
+    val formFocus = remember { FocusRequester() }
     val submit = {
-        focusManager.clearFocus()
+        formFocus.requestFocus()
         onLoginClick()
     }
 
@@ -85,6 +87,7 @@ private fun LoginContent(
                 .padding(innerPadding)
                 .consumeWindowInsets(innerPadding)
                 .imePadding()
+                .neutralFocus(formFocus)
                 .padding(horizontal = 24.dp)
         ) {
             // Enkel het formulier scrollt, zodat alles bereikbaar blijft in landscape
@@ -118,6 +121,7 @@ private fun LoginContent(
                     value = uiState.email,
                     onValueChange = onEmailChange,
                     placeholder = stringResource(R.string.hint_email),
+                    modifier = scrollToError(uiState.emailError),
                     errorRes = uiState.emailError,
                     keyboardOptions = KeyboardOptions(
                         keyboardType = KeyboardType.Email,
@@ -131,6 +135,8 @@ private fun LoginContent(
                     value = uiState.password,
                     onValueChange = onPasswordChange,
                     placeholder = stringResource(R.string.hint_password),
+                    // Staan er twee fouten, dan scrollen we naar de eerste.
+                    modifier = scrollToError(uiState.passwordError.takeIf { uiState.emailError == null }),
                     errorRes = uiState.passwordError,
                     keyboardOptions = KeyboardOptions(
                         keyboardType = KeyboardType.Password,
@@ -142,7 +148,10 @@ private fun LoginContent(
                 Spacer(modifier = Modifier.height(24.dp))
 
                 if (uiState.generalError != null) {
-                    ErrorMessage(messageRes = uiState.generalError)
+                    ErrorMessage(
+                        messageRes = uiState.generalError,
+                        modifier = scrollToError(uiState.generalError)
+                    )
                     Spacer(modifier = Modifier.height(12.dp))
                 }
 

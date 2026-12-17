@@ -1,5 +1,6 @@
 package com.example.mobiledevelopmentproject.ui.discover
 
+import android.content.res.Configuration
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,6 +19,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -104,7 +106,10 @@ fun DiscoverScreen(
             // "Kies je locatie" bovenaan de hele breedte in). In de andere gevallen zonder locatie
             // staat enkel het uitlogicoon rechtsboven over de inhoud: een rij zou de uitleg
             // op een liggend scherm te weinig plaats geven.
-            val showHeaderRow = uiState.hasLocation || isPicking
+            // Liggend op de pin-kaart laten we de kop weg, anders is de kaart te laag om een pin te zetten.
+            // Uitloggen kan dan nog altijd na de pijl terug.
+            val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+            val showHeaderRow = if (isPicking) !isLandscape else uiState.hasLocation
             if (showHeaderRow) {
                 DiscoverHeader(
                     state = uiState,
