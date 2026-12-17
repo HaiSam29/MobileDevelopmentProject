@@ -107,6 +107,17 @@ class MyStoreViewModel(
     // dus de winkel wordt niet opnieuw geladen en de ingevulde velden blijven staan.
     init {
         loadStore()
+        observeNetwork()
+    }
+
+    // Is het laden mislukt en komt het internet terug, dan laden we vanzelf opnieuw.
+    // Enkel na een laadfout: dan is er nog geen formulier, dus we overschrijven nooit iets.
+    private fun observeNetwork() {
+        viewModelScope.launch {
+            networkChecker.observeOnline().collect { online ->
+                if (online && _uiState.value.loadError != null) loadStore()
+            }
+        }
     }
 
     // Laadt de winkel van de handelaar. Heeft hij er nog geen, dan blijft het formulier leeg.

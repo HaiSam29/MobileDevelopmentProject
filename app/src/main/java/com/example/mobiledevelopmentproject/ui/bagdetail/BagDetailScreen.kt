@@ -415,12 +415,17 @@ private fun PickupCard(bag: Bag, modifier: Modifier = Modifier) {
     )
 }
 
-// "Beschikbaar / Nog 3 over". Werkt realtime bij via de ViewModel.
+// "Beschikbaar / Nog 3 over", of "Beschikbaarheid / Uitverkocht" bij 0. Werkt realtime bij via de ViewModel.
 @Composable
 private fun QuantityLeftCard(quantityLeft: Int, modifier: Modifier = Modifier) {
+    val isSoldOut = quantityLeft < 1
     InfoCard(
-        label = stringResource(R.string.bag_detail_available),
-        value = stringResource(R.string.bag_quantity_left, quantityLeft),
+        label = stringResource(if (isSoldOut) R.string.bag_detail_availability else R.string.bag_detail_available),
+        value = if (isSoldOut) {
+            stringResource(R.string.bag_detail_sold_out_short)
+        } else {
+            stringResource(R.string.bag_quantity_left, quantityLeft)
+        },
         background = WarningBackground,
         textColor = WarningText,
         modifier = modifier

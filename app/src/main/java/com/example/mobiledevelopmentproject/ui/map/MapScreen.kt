@@ -75,6 +75,8 @@ internal val MAP_LANDSCAPE_PANEL_WIDTH = 336.dp
 internal val MAP_SHADOW_SPACE = 6.dp
 // Zo ver blijft het midden van de gekozen marker onder de kaartjes: de halve marker (20 dp) en wat ruimte.
 private val SELECTED_MARKER_SPACE = 32.dp
+// Staand onderaan: de knoppen (56 dp) en de ruimte eronder. Daar tonen we bij het openen geen winkels.
+private val MAP_BUTTONS_HEIGHT = MAP_BOTTOM + 56.dp
 
 // De Kaart-tab: de locatie-flow (MapViewModel) en daarop de winkels met pakketten (StoreMapViewModel).
 // discoverViewModel is dezelfde als die van Ontdekken (gemaakt in CustomerMainScreen):
@@ -166,7 +168,8 @@ fun MapScreen(
             // De hoogte van de kaartjes die staand over de kaart liggen, in pixels. Liggend blijft dit 0.
             var cardsHeight by remember { mutableIntStateOf(0) }
             val markerSpace = with(LocalDensity.current) { SELECTED_MARKER_SPACE.roundToPx() }
-            val visibility = remember { MarkerVisibilityTracker() }
+            val buttonsHeight = with(LocalDensity.current) { MAP_BUTTONS_HEIGHT.roundToPx() }
+            val visibility = remember { ChangeTracker() }
 
             // Alle kaartjes onder elkaar: kop, meldingen en het kaartje van de gekozen winkel.
             // Eén keer beschreven, want staand liggen ze óp de kaart en liggend ernaast.
@@ -174,7 +177,7 @@ fun MapScreen(
                 if (discoverState.hasLocation) {
                     MapHeaderCard(
                         state = discoverState,
-                        storeCount = storeState.stores.size,
+                        storeCount = storeState.knownStoreCount,
                         showCityError = !storeState.isOffline,
                         onRetryCityClick = discoverViewModel::onRetryCity
                     )
@@ -311,10 +314,26 @@ fun MapScreen(
                                 centerMap(mapView, point, uiState.mapZoom)
                                 viewModel.onCentered()
                             }
+                            // Na centerOn, want dit bepaalt de uiteindelijke positie: de eerste keer (en na een
+                            // nieuwe pin) de locatie met de dichtste winkels samen in beeld.
+                            storeState.showPoints?.let { points ->
+                                // post: pas na de layout, dan kennen we de juiste hoogte van de kaartjes.
+                                mapView.post {
+                                    showAllPoints(
+                                        mapView = mapView,
+                                        points = points,
+                                        top = cardsHeight,
+                                        bottom = if (isLandscape) 0 else buttonsHeight,
+                                        margin = markerSpace,
+                                        maxZoom = uiState.mapZoom
+                                    )
+                                }
+                                storeViewModel.onPointsShown()
+                            }
                             // Staat de gekozen marker achter de kaartjes, dan schuift de kaart op.
                             // Enkel bij een nieuwe keuze of andere kaartjes: zelf verschuiven blijft mogelijk.
-                            if (visibility.isNew(storeState.selectedStoreId, cardsHeight) && selectedStore != null) {
-                                keepPointBelow(mapView, selectedStore.point, cardsHeight + markerSpace)
+                            if (visibility.isNew(storeState.selectedStoreId to cardsHeight) && selectedStore != null) {
+                                keepPointVisible(mapView, selectedStore.point, top = cardsHeight + markerSpace, margin = markerSpace)
                             }
                         }
                     )
@@ -389,20 +408,6 @@ private fun MyLocationButton(isLoading: Boolean, onClick: () -> Unit) {
                 contentDescription = stringResource(R.string.action_my_location)
             )
         }
-    }
-}
-
-// Onthoudt voor welke winkel en welke hoogte van de kaartjes we al keken of de marker zichtbaar is.
-// De update van de kaart loopt bij elke recompositie, maar de kaart mag maar één keer opschuiven.
-// Een gewone klasse en geen mutableStateOf: het scherm hoeft niet te hertekenen als dit verandert.
-private class MarkerVisibilityTracker {
-    private var last: Pair<String?, Int>? = null
-
-    fun isNew(storeId: String?, cardsHeight: Int): Boolean {
-        val current = storeId to cardsHeight
-        if (current == last) return false
-        last = current
-        return true
     }
 }
 

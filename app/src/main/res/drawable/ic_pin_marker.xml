@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Pin op de kaart (ontwerp 08): groene druppel met witte rand en een wit rondje.
+     De punt staat onderaan in het midden: daar hoort de gekozen plek. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="36dp"
+    android:height="44dp"
+    android:viewportWidth="36"
+    android:viewportHeight="44">
+    <!-- Witte rand -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M18,44C12,38 0,28 0,18A18,18 0,0 1,36 18C36,28 24,38 18,44Z" />
+    <!-- Groene druppel (primair #1E7A4C) -->
+    <path
+        android:fillColor="#FF1E7A4C"
+        android:pathData="M18,40C13,35 3,26.5 3,18A15,15 0,0 1,33 18C33,26.5 23,35 18,40Z" />
+    <!-- Wit rondje -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M18,18m-6,0a6,6 0,1 1,12 0a6,6 0,1 1,-12 0" />
+</vector>

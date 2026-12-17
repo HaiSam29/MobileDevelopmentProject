@@ -22,9 +22,14 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -103,6 +108,8 @@ fun PickLocationContent(
             modifier = modifier.padding(MAP_MARGIN),
             verticalArrangement = Arrangement.spacedBy(MAP_MARGIN)
         ) {
+            // De hoogte van de kop over de kaart: de pin mag er niet achter vallen.
+            var headerHeight by remember { mutableIntStateOf(0) }
             Box(
                 modifier = Modifier
                     .weight(1f)
@@ -115,7 +122,8 @@ fun PickLocationContent(
                     zoom = zoom,
                     onPinPlaced = onPinPlaced,
                     onPositionChange = onPositionChange,
-                    modifier = Modifier.fillMaxSize()
+                    modifier = Modifier.fillMaxSize(),
+                    coveredTop = headerHeight
                 )
                 PickLocationHeader(
                     permissionDenied = permissionDenied,
@@ -123,6 +131,7 @@ fun PickLocationContent(
                     onBackClick = onBackClick,
                     modifier = Modifier
                         .align(Alignment.TopCenter)
+                        .onSizeChanged { headerHeight = it.height }
                         .padding(MAP_EDGE)
                 )
             }

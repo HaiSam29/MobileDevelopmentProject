@@ -28,7 +28,6 @@
     <string name="link_login">Inloggen</string>
 
     <!-- Startschermen per rol -->
-    <string name="customer_home_title">Ontdekken</string>
     <string name="button_my_store">Mijn winkel</string>
     <string name="button_logout">Uitloggen</string>
 
@@ -183,6 +182,8 @@
     <string name="bag_detail_pickup_on">Ophalen op %1$s</string>
     <string name="bag_detail_pickup_time">%1$s – %2$s</string>
     <string name="bag_detail_available">Beschikbaar</string>
+    <string name="bag_detail_availability">Beschikbaarheid</string>
+    <string name="bag_detail_sold_out_short">Uitverkocht</string>
     <string name="bag_detail_address_distance">%1$s · %2$s km</string>
     <string name="bag_detail_address_unavailable">Adres niet beschikbaar</string>
     <string name="bag_detail_address_loading">Adres laden…</string>

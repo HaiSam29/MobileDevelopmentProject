@@ -69,11 +69,14 @@ class AuthRepository(
             "role" to role.value
         )
 
-        // Zonder internet blijft set().await() wachten, daarom de timeout.
-        // Het blok eindigt op true omdat await() hier altijd null teruggeeft,
-        // en null betekent bij withTimeoutOrNull dat de tijd op is.
+        // Een transactie en geen gewone set(): valt het internet net nu weg, dan zet Firestore een set()
+        // in een wachtrij en schrijft het profiel later toch, terwijl het account al verwijderd is.
+        // Een transactie heeft de server nodig en mislukt dan gewoon.
+        // De timeout: bij een slechte verbinding wachten we niet eindeloos.
+        // Het blok eindigt op true, want null betekent bij withTimeoutOrNull dat de tijd op is.
         val saved = withTimeoutOrNull(SAVE_TIMEOUT_MS) {
-            firestore.collection(USERS_COLLECTION).document(uid).set(profile).await()
+            val document = firestore.collection(USERS_COLLECTION).document(uid)
+            firestore.runTransaction { transaction -> transaction.set(document, profile) }.await()
             true
         }
 

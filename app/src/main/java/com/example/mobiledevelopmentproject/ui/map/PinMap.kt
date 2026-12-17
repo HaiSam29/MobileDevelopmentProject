@@ -6,6 +6,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
+import com.example.mobiledevelopmentproject.R
 import com.example.mobiledevelopmentproject.data.model.MapPoint
 import org.osmdroid.events.MapEventsReceiver
 import org.osmdroid.util.GeoPoint
@@ -15,6 +19,11 @@ import org.osmdroid.views.overlay.Marker
 
 // Herkent de pin tussen de andere markers op de kaart (bv. de eigen locatie).
 private const val PIN_MARKER_ID = "pin"
+
+// Zo ver blijft de punt van de pin van de bovenrand: de hoogte van ic_pin_marker (44 dp) en wat ruimte.
+private val PIN_SPACE_TOP = 52.dp
+// En van de andere randen: de halve breedte van de pin en wat ruimte.
+private val PIN_SPACE = 24.dp
 
 // Kaart waarop de gebruiker één pin zet met een tik, of de pin versleept
 // (lang drukken op de pin en dan slepen).
@@ -34,7 +43,9 @@ fun PinMap(
     onPositionChange: (latitude: Double, longitude: Double, zoom: Double) -> Unit = { _, _, _ -> },
     recenterRequest: Int = 0,
     // false: de pin ligt vast (bv. terwijl "Mijn winkel" opslaat). De kaart zelf blijft beweegbaar.
-    enabled: Boolean = true
+    enabled: Boolean = true,
+    // Hoeveel pixels bovenaan bedekt zijn door een kop die over de kaart ligt.
+    coveredTop: Int = 0
 ) {
     // De overlays blijven bestaan over recomposities heen en moeten toch de laatste callback gebruiken.
     val currentOnPinPlaced by rememberUpdatedState { point: MapPoint -> if (enabled) onPinPlaced(point) }
@@ -42,6 +53,10 @@ fun PinMap(
     // (bv. na een rotatie) start al op center en hoeft dus niet nog eens te schuiven.
     // Een gewone holder en geen mutableStateOf: het scherm hoeft niet te hertekenen als dit verandert.
     val recenter = remember { RecenterTracker(handled = recenterRequest) }
+    val visibility = remember { ChangeTracker() }
+    val density = LocalDensity.current
+    val spaceTop = with(density) { PIN_SPACE_TOP.roundToPx() }
+    val space = with(density) { PIN_SPACE.roundToPx() }
 
     OsmMap(
         latitude = center.latitude,
@@ -60,6 +75,12 @@ fun PinMap(
             if (recenterRequest != recenter.handled) {
                 recenter.handled = recenterRequest
                 pin?.let { mapView.controller.animateTo(GeoPoint(it.latitude, it.longitude)) }
+                // De pin komt al in het midden: hieronder niet nog eens opschuiven.
+                visibility.isNew(pin to coveredTop)
+            }
+            // Een nieuwe plek dicht bij de rand, of na een rotatie: de pin helemaal in beeld brengen.
+            if (visibility.isNew(pin to coveredTop) && pin != null) {
+                keepPointVisible(mapView, pin, top = coveredTop + spaceTop, margin = space)
             }
         }
     )
@@ -116,6 +137,7 @@ private fun showPin(mapView: MapView, pin: MapPoint?, isDraggable: Boolean, onDr
 private fun createMarker(mapView: MapView, onDragEnd: (MapPoint) -> Unit): Marker {
     return Marker(mapView).apply {
         id = PIN_MARKER_ID
+        icon = ContextCompat.getDrawable(mapView.context, R.drawable.ic_pin_marker)
         // De punt onderaan de pin staat op de gekozen plek.
         setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_BOTTOM)
         // Geen tekstballon bij een tik op de pin.

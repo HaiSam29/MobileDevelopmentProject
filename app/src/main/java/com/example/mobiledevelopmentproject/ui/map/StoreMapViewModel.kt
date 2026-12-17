@@ -11,6 +11,7 @@ import com.example.mobiledevelopmentproject.data.BagRepository
 import com.example.mobiledevelopmentproject.data.NetworkChecker
 import com.example.mobiledevelopmentproject.data.location.ChosenLocation
 import com.example.mobiledevelopmentproject.data.location.ChosenLocationRepository
+import com.example.mobiledevelopmentproject.data.location.LocationSource
 import com.example.mobiledevelopmentproject.data.model.Bag
 import com.example.mobiledevelopmentproject.data.model.MapPoint
 import com.example.mobiledevelopmentproject.data.model.isAvailable
@@ -35,6 +36,10 @@ private const val TICK_MS = 60_000L
 private const val SERVER_WAIT_MS = 5_000L
 
 private const val METERS_PER_KM = 1000.0
+
+// Bij het openen tonen we de dichtste winkel, en hooguit twee andere die niet te ver liggen.
+private const val EXTRA_STORES_TO_SHOW = 2
+private const val MAX_EXTRA_STORE_KM = 10.0
 
 // Eén pakket in de bottom sheet. Zonder foto: die is hier niet nodig.
 data class MapBag(
@@ -66,16 +71,31 @@ data class StoreMapUiState(
     // true als de bottom sheet met de pakketten van de gekozen winkel open is.
     val isSheetOpen: Boolean = false,
     val isOffline: Boolean = false,
-    @StringRes val error: Int? = null
+    @StringRes val error: Int? = null,
+    // Eenmalige opdracht: zoom zo dat al deze punten in beeld zijn. Het scherm roept daarna onPointsShown() op.
+    val showPoints: List<MapPoint>? = null
 ) {
     // Geen internet en geen winkels uit de cache: we weten dan niet of er winkels zijn,
     // dus het scherm mag niet "Geen winkels" tonen (zelfde regel als in Ontdekken).
     val showNoInternet: Boolean
         get() = isOffline && !isLoading && stores.isEmpty()
 
+    // Het aantal winkels, of null als we het nog niet weten (laden, geen internet, fout).
+    // Anders stond er "0 winkels" naast "Geen internet".
+    val knownStoreCount: Int?
+        get() = if (stores.isEmpty() && (isLoading || isOffline || error != null)) null else stores.size
+
     // De gekozen winkel, of null als ze intussen geen pakketten meer heeft.
     val selectedStore: MapStore?
         get() = stores.firstOrNull { it.storeId == selectedStoreId }
+}
+
+// De punten die bij het openen in beeld moeten zijn: de locatie, de dichtste winkel (hoe ver ook)
+// en hooguit twee andere binnen 10 km. Niet alle winkels: één winkel aan de andere kant van het land
+// zou de kaart anders heel ver uitzoomen. stores is al gesorteerd op afstand.
+internal fun pointsToShow(location: MapPoint, stores: List<MapStore>): List<MapPoint> {
+    val others = stores.drop(1).filter { it.distanceKm <= MAX_EXTRA_STORE_KM }.take(EXTRA_STORES_TO_SHOW)
+    return listOf(location) + (stores.take(1) + others).map { it.point }
 }
 
 // ViewModel van de winkels op de Kaart-tab (K4, K5).
@@ -94,6 +114,9 @@ class StoreMapViewModel(
 
     // Het wachten op Firestore nadat het internet terugkwam, zie waitForServer.
     private var waitJob: Job? = null
+
+    // De locatie waarvoor we de kaart al op de winkels ingezoomd hebben, zie pointsToShowOnce.
+    private var shownLocation: ChosenLocation? = null
 
     init {
         observeStores()
@@ -155,6 +178,11 @@ class StoreMapViewModel(
         _uiState.update { it.copy(isSheetOpen = false) }
     }
 
+    // Het scherm heeft de kaart ingezoomd op showPoints.
+    fun onPointsShown() {
+        _uiState.update { it.copy(showPoints = null) }
+    }
+
     fun onRetry() {
         _uiState.update { it.copy(isLoading = true, error = null) }
         observeStores()
@@ -171,13 +199,14 @@ class StoreMapViewModel(
                 ChosenLocationRepository.location,
                 minuteTicker()
             ) { bags, location, now ->
-                toStores(bags, location, now)
+                location to toStores(bags, location, now)
             }
                 // Een fout van Firestore stopt de Flow. "Opnieuw proberen" start alles opnieuw.
                 .catch {
                     _uiState.update { it.copy(isLoading = false, error = R.string.error_bags_load_failed) }
                 }
-                .collect { stores ->
+                .collect { (location, stores) ->
+                    val newPoints = pointsToShowOnce(location, stores)
                     _uiState.update { state ->
                         // Heeft de gekozen winkel geen pakketten meer, dan sluiten kaartje en sheet.
                         val stillThere = stores.any { it.storeId == state.selectedStoreId }
@@ -185,12 +214,24 @@ class StoreMapViewModel(
                             isLoading = false,
                             error = null,
                             stores = stores,
+                            showPoints = newPoints ?: state.showPoints,
                             selectedStoreId = if (stillThere) state.selectedStoreId else null,
                             isSheetOpen = state.isSheetOpen && stillThere
                         )
                     }
                 }
         }
+    }
+
+    // Geeft enkel punten de eerste keer dat er winkels zijn, en opnieuw na een nieuwe pin. Anders null:
+    // bij elke wijziging in Firestore opnieuw zoomen zou de kaart onder de vingers van de klant verschuiven.
+    // Na "Mijn locatie" niet: die knop zoomt zelf in op de eigen locatie (MapViewModel).
+    private fun pointsToShowOnce(location: ChosenLocation?, stores: List<MapStore>): List<MapPoint>? {
+        if (location == null || stores.isEmpty()) return null
+        val isFirstTime = shownLocation == null
+        val isNewPin = location.source == LocationSource.PIN && location != shownLocation
+        shownLocation = location
+        return if (isFirstTime || isNewPin) pointsToShow(location.point, stores) else null
     }
 
     // Van alle pakketten naar één winkel per storeId.

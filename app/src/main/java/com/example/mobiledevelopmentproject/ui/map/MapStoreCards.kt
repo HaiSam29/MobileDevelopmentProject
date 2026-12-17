@@ -69,7 +69,8 @@ private fun FloatingCard(modifier: Modifier = Modifier, content: @Composable () 
 @Composable
 fun MapHeaderCard(
     state: DiscoverUiState,
-    storeCount: Int,
+    // null: nog niet bekend (laden of geen internet), dan tonen we geen aantal.
+    storeCount: Int?,
     // false zonder internet: dan staat die melding al in een apart kaartje.
     showCityError: Boolean,
     onRetryCityClick: () -> Unit,
@@ -127,12 +128,14 @@ fun MapHeaderCard(
                     }
                 }
             }
-            Spacer(modifier = Modifier.width(12.dp))
-            Text(
-                text = pluralStringResource(R.plurals.map_store_count, storeCount, storeCount),
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            if (storeCount != null) {
+                Spacer(modifier = Modifier.width(12.dp))
+                Text(
+                    text = pluralStringResource(R.plurals.map_store_count, storeCount, storeCount),
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
         }
     }
 }

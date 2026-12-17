@@ -56,6 +56,7 @@ fun showChosenPin(mapView: MapView, pin: MapPoint?) {
         if (marker == null) {
             marker = Marker(mapView).apply {
                 id = CHOSEN_PIN_MARKER_ID
+                icon = ContextCompat.getDrawable(mapView.context, R.drawable.ic_pin_marker)
                 // Zelfde pin als op de pin-kaart: de punt onderaan staat op de gekozen plek.
                 setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_BOTTOM)
                 infoWindow = null

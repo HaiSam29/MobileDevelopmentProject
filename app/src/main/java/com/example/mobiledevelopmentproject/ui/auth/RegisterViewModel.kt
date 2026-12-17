@@ -2,9 +2,13 @@ package com.example.mobiledevelopmentproject.ui.auth
 
 import androidx.annotation.StringRes
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.mobiledevelopmentproject.R
 import com.example.mobiledevelopmentproject.data.AuthRepository
+import com.example.mobiledevelopmentproject.data.NetworkChecker
 import com.example.mobiledevelopmentproject.data.model.UserRole
 import com.google.firebase.FirebaseException
 import com.google.firebase.auth.FirebaseAuthInvalidCredentialsException
@@ -34,6 +38,7 @@ data class RegisterUiState(
 )
 
 class RegisterViewModel(
+    private val networkChecker: NetworkChecker,
     private val repository: AuthRepository = AuthRepository()
 ) : ViewModel() {
 
@@ -77,6 +82,12 @@ class RegisterViewModel(
             return
         }
 
+        // Zonder internet beginnen we er niet aan, zoals bij Mijn winkel: geen half gemaakt account.
+        if (!networkChecker.isOnline()) {
+            _uiState.update { it.copy(generalError = R.string.error_no_internet) }
+            return
+        }
+
         _uiState.update { it.copy(isLoading = true, generalError = null) }
 
         viewModelScope.launch {
@@ -115,5 +126,15 @@ class RegisterViewModel(
                 copy(generalError = R.string.error_general)
             }
         else -> copy(generalError = e.toErrorMessage())
+    }
+
+    companion object {
+        // NetworkChecker heeft een Context nodig: de Application, die leeft even lang als de app.
+        val Factory: ViewModelProvider.Factory = viewModelFactory {
+            initializer {
+                val application = checkNotNull(this[ViewModelProvider.AndroidViewModelFactory.APPLICATION_KEY])
+                RegisterViewModel(NetworkChecker(application))
+            }
+        }
     }
 }
