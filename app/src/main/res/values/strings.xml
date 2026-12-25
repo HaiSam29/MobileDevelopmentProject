@@ -309,4 +309,20 @@
     <string name="error_bags_load_failed">De pakketten konden niet geladen worden.</string>
     <string name="error_bag_load_failed">Het pakket kon niet geladen worden.</string>
     <string name="error_my_bags_load_failed">Je pakketten konden niet geladen worden.</string>
+
+    <!-- Ophaalcode controleren (H6) -->
+    <string name="check_code_button">Ophaalcode controleren</string>
+    <string name="check_code_title">Ophaalcode controleren</string>
+    <string name="check_code_label">Code van de klant</string>
+    <string name="check_code_check">Controleren</string>
+    <string name="check_code_mark_collected">Markeer als opgehaald</string>
+    <string name="check_code_other">Andere code</string>
+    <string name="check_code_cancel">Annuleren</string>
+    <string name="check_code_found">Code klopt</string>
+    <string name="check_code_not_found">Geen reservatie met deze code.</string>
+    <string name="check_code_already_collected">Deze reservatie is al opgehaald.</string>
+    <string name="check_code_offline">Geen internet. Opgehaald markeren lukt alleen online.</string>
+    <string name="check_code_no_permission">Geen toestemming om deze reservatie aan te passen.</string>
+    <string name="check_code_failed">Opgehaald markeren mislukt. Probeer het opnieuw.</string>
+    <string name="check_code_collected_snackbar">Opgehaald: %1$s · %2$d×</string>
 </resources>

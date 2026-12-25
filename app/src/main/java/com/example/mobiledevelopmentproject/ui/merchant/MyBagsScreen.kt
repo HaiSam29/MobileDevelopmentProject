@@ -24,13 +24,19 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -39,6 +45,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.mobiledevelopmentproject.R
+import com.example.mobiledevelopmentproject.data.model.OrderStatus
 import com.example.mobiledevelopmentproject.ui.common.EmptyState
 import com.example.mobiledevelopmentproject.ui.common.NoInternetState
 import com.example.mobiledevelopmentproject.ui.common.OfflineBanner
@@ -54,6 +61,34 @@ fun MyBagsScreen(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     // Bewaart de scrollpositie, ook bij een rotatie.
     val listState = rememberLazyListState()
+    // H6 (Mohamed): de staat van de dialoog en de eenmalige melding voor de Snackbar.
+    val checkState by viewModel.checkCodeState.collectAsStateWithLifecycle()
+    val collectedMessage by viewModel.collectedMessage.collectAsStateWithLifecycle()
+    val snackbarHostState = remember { SnackbarHostState() }
+    val context = LocalContext.current
+
+    // H6 (Mohamed): na "Markeer als opgehaald" een Snackbar "Opgehaald: Sarah P. · 1×".
+    // showSnackbar wacht tot de Snackbar weg is; daarna zetten we de melding terug op null,
+    // zodat ze niet nog eens komt. (Eerst null zetten zou de LaunchedEffect herstarten en de Snackbar stoppen.)
+    LaunchedEffect(collectedMessage) {
+        val message = collectedMessage ?: return@LaunchedEffect
+        val name = message.name.ifBlank { context.getString(R.string.my_bag_customer_unknown) }
+        snackbarHostState.showSnackbar(
+            context.getString(R.string.check_code_collected_snackbar, name, message.quantity)
+        )
+        viewModel.onCollectedMessageShown()
+    }
+
+    // H6 (Mohamed): de dialoog staat open zolang isOpen true is in de ViewModel, ook na een rotatie (G2).
+    if (checkState.isOpen) {
+        CheckCodeDialog(
+            state = checkState,
+            onCodeChange = viewModel::onCodeChange,
+            onCheckClick = viewModel::onCheckClick,
+            onMarkCollectedClick = viewModel::onMarkCollectedClick,
+            onDismiss = viewModel::onCheckCodeDismiss
+        )
+    }
 
     Scaffold(
         // Grijze achtergrond, zodat de witte kaarten opvallen (ontwerp 09).
@@ -63,7 +98,9 @@ fun MyBagsScreen(
             Surface(color = MaterialTheme.colorScheme.surface) {
                 MyBagsTopBar(onCreateBagClick = onCreateBagClick)
             }
-        }
+        },
+        // H6 (Mohamed): plaats voor de Snackbar onderaan.
+        snackbarHost = { SnackbarHost(hostState = snackbarHostState) }
     ) { innerPadding ->
         val contentModifier = Modifier
             .fillMaxSize()
@@ -101,6 +138,28 @@ fun MyBagsScreen(
                         text = stringResource(R.string.bags_offline),
                         modifier = Modifier.padding(start = 16.dp, top = 16.dp, end = 16.dp)
                     )
+                }
+                // H6 (Mohamed): startpunt van "Ophaalcode controleren". Enkel als er iets op te halen
+                // valt: minstens één reservatie die nog "gereserveerd" is.
+                val hasReserved = uiState.bags.any { item ->
+                    item.reservations.any { OrderStatus.fromValue(it.status) == OrderStatus.RESERVED }
+                }
+                if (hasReserved) {
+                    OutlinedButton(
+                        onClick = viewModel::onCheckCodeClick,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 16.dp, top = 16.dp, end = 16.dp)
+                    ) {
+                        // contentDescription null: de tekst ernaast zegt al wat de knop doet.
+                        Icon(
+                            painter = painterResource(R.drawable.ic_check),
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(text = stringResource(R.string.check_code_button))
+                    }
                 }
                 LazyColumn(
                     modifier = Modifier.weight(1f),

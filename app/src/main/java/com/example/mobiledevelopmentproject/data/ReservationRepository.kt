@@ -12,7 +12,9 @@ import kotlinx.coroutines.tasks.await
 
 private const val RESERVATIONS_COLLECTION = "reservations"
 private const val BAGS_COLLECTION = "bags"
-private const val PICKUP_CODE_LENGTH = 6
+// H6 (Mohamed): niet meer private, zodat MyBagsViewModel dezelfde lengte gebruikt om een getypte
+// code te controleren. Zo staat het getal 6 maar op één plek.
+const val PICKUP_CODE_LENGTH = 6
 
 // Zonder 0/O en 1/I, die lijken te veel op elkaar als je de code in de winkel toont.
 private const val PICKUP_CODE_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
@@ -110,6 +112,38 @@ class ReservationRepository(
             .map { snapshot ->
                 snapshot.toObjects(Reservation::class.java).sortedByDescending { it.createdAt }
             }
+    }
+
+    // H6 (Mohamed): de handelaar markeert een reservatie als opgehaald.
+    // Waarom een transactie en niet gewoon update()? Twee kassa's (of twee toestellen) kunnen dezelfde
+    // code tegelijk controleren. De transactie leest eerst de status op de server en schrijft pas als
+    // die nog "reserved" is. Verandert het document intussen, dan begint Firestore de transactie opnieuw.
+    // Zo wordt een reservatie maar één keer opgehaald, en een geannuleerde nooit "opgehaald".
+    // Een transactie werkt niet offline (ze faalt met UNAVAILABLE): dat is hier gewenst, want
+    // "opgehaald" moet echt op de server staan voor de klant het pakket meekrijgt.
+    suspend fun markCollected(reservationId: String) {
+        val ref = reservations.document(reservationId)
+
+        firestore.runTransaction { transaction ->
+            val snapshot = transaction.get(ref)
+            if (!snapshot.exists()) {
+                throw FirebaseFirestoreException(
+                    "Reservation not found",
+                    FirebaseFirestoreException.Code.NOT_FOUND
+                )
+            }
+
+            // Al opgehaald of geannuleerd: niets schrijven. De fout stopt de transactie.
+            if (snapshot.getString("status") != OrderStatus.RESERVED.value) {
+                throw FirebaseFirestoreException(
+                    "Reservation is not reserved anymore",
+                    FirebaseFirestoreException.Code.FAILED_PRECONDITION
+                )
+            }
+
+            // Alleen het veld status: de security rules laten de handelaar niets anders wijzigen.
+            transaction.update(ref, "status", OrderStatus.COLLECTED.value)
+        }.await()
     }
 
     // Niet gegarandeerd uniek, maar de winkel ziet de code altijd samen met het pakket.

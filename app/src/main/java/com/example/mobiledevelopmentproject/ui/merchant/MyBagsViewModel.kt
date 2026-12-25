@@ -10,10 +10,13 @@ import com.example.mobiledevelopmentproject.R
 import com.example.mobiledevelopmentproject.data.AuthRepository
 import com.example.mobiledevelopmentproject.data.BagRepository
 import com.example.mobiledevelopmentproject.data.NetworkChecker
+import com.example.mobiledevelopmentproject.data.PICKUP_CODE_LENGTH
 import com.example.mobiledevelopmentproject.data.ReservationRepository
 import com.example.mobiledevelopmentproject.data.model.Bag
 import com.example.mobiledevelopmentproject.data.model.OrderStatus
 import com.example.mobiledevelopmentproject.data.model.Reservation
+import com.google.firebase.FirebaseException
+import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -66,6 +69,26 @@ data class MyBagsUiState(
         get() = isOffline && bags.isNotEmpty()
 }
 
+// H6 (Mohamed): de dialoog "Ophaalcode controleren".
+// Een aparte StateFlow naast MyBagsUiState: zo verandert de staat van de lijst (H5) niet.
+data class CheckCodeUiState(
+    val isOpen: Boolean = false,
+    val code: String = "",                   // wat de handelaar typt, al in hoofdletters
+    val found: FoundReservation? = null,     // na "Controleren": de gevonden reservatie
+    @StringRes val error: Int? = null,       // niet gevonden, al opgehaald, geen internet...
+    val isSaving: Boolean = false            // tijdens de transactie (G3)
+) {
+    // H6 (Mohamed): "Controleren" kan pas bij een volledige code, en niet tijdens het opslaan.
+    val canCheck: Boolean get() = code.length == PICKUP_CODE_LENGTH && !isSaving
+}
+
+// H6 (Mohamed): wat de dialoog over de gevonden reservatie toont.
+data class FoundReservation(val reservation: Reservation, val bag: Bag)
+
+// H6 (Mohamed): de tekst voor de Snackbar na "Markeer als opgehaald".
+// name is leeg als de reservatie geen naam heeft: het scherm toont dan "Klant".
+data class CollectedMessage(val name: String, val quantity: Int)
+
 // ViewModel van "Mijn pakketten" (H5): de eigen pakketten met hun reservaties.
 // De lijst zit hier en niet in het scherm, dus ze blijft bij een rotatie (G2).
 class MyBagsViewModel(
@@ -77,6 +100,15 @@ class MyBagsViewModel(
 
     private val _uiState = MutableStateFlow(MyBagsUiState())
     val uiState: StateFlow<MyBagsUiState> = _uiState.asStateFlow()
+
+    // H6 (Mohamed): de staat van de dialoog. In de ViewModel, dus ze overleeft een rotatie (G2).
+    private val _checkCodeState = MutableStateFlow(CheckCodeUiState())
+    val checkCodeState: StateFlow<CheckCodeUiState> = _checkCodeState.asStateFlow()
+
+    // H6 (Mohamed): eenmalige melding voor de Snackbar. Het scherm toont ze en roept daarna
+    // onCollectedMessageShown() op, dan wordt ze weer null. Zo komt ze niet terug na een rotatie.
+    private val _collectedMessage = MutableStateFlow<CollectedMessage?>(null)
+    val collectedMessage: StateFlow<CollectedMessage?> = _collectedMessage.asStateFlow()
 
     // Het lopende volgen van de pakketten, zodat "Opnieuw proberen" het kan herstarten.
     private var bagsJob: Job? = null
@@ -93,6 +125,101 @@ class MyBagsViewModel(
     fun onRetry() {
         _uiState.update { it.copy(isLoading = true, error = null) }
         observeBags()
+    }
+
+    // H6 (Mohamed): knop "Ophaalcode controleren": dialoog openen met een lege code.
+    fun onCheckCodeClick() {
+        _checkCodeState.value = CheckCodeUiState(isOpen = true)
+    }
+
+    // H6 (Mohamed): de handelaar typt. Alleen letters en cijfers, in hoofdletters, maximaal 6 tekens.
+    // Een oude melding of gevonden reservatie hoort niet meer bij de nieuwe code: wissen.
+    fun onCodeChange(value: String) {
+        val code = value.filter { it.isLetterOrDigit() }.uppercase().take(PICKUP_CODE_LENGTH)
+        _checkCodeState.update { it.copy(code = code, found = null, error = null) }
+    }
+
+    // H6 (Mohamed): knop "Controleren". We zoeken in de reservaties die al realtime binnen zijn
+    // (observeBags), een extra query naar Firestore is niet nodig.
+    // Geannuleerde reservaties zitten niet in de lijst (toMyBagItems): die geven "niet gevonden".
+    // Het ophaalvenster mag voorbij zijn: een klant die 5 minuten te laat komt, krijgt zijn pakket nog.
+    fun onCheckClick() {
+        val state = _checkCodeState.value
+        if (!state.canCheck) return
+
+        // Alle (reservatie, pakket)-paren met deze code.
+        val matches = _uiState.value.bags
+            .flatMap { item -> item.reservations.map { it to item.bag } }
+            .filter { (reservation, _) -> reservation.pickupCode == state.code }
+
+        // De code is niet gegarandeerd uniek (zie generatePickupCode). Bij meerdere resultaten
+        // nemen we bij voorkeur een reservatie die nog "gereserveerd" is: die moet nog opgehaald worden.
+        val match = matches.firstOrNull { (reservation, _) ->
+            OrderStatus.fromValue(reservation.status) == OrderStatus.RESERVED
+        } ?: matches.firstOrNull()
+
+        _checkCodeState.update {
+            when {
+                match == null -> it.copy(error = R.string.check_code_not_found)
+                OrderStatus.fromValue(match.first.status) == OrderStatus.COLLECTED ->
+                    it.copy(error = R.string.check_code_already_collected)
+                else -> it.copy(found = FoundReservation(match.first, match.second), error = null)
+            }
+        }
+    }
+
+    // H6 (Mohamed): knop "Markeer als opgehaald".
+    // Wordt de reservatie intussen op een ander toestel opgehaald, dan vangt de transactie dat op
+    // (FAILED_PRECONDITION) en tonen we "al opgehaald".
+    fun onMarkCollectedClick() {
+        val state = _checkCodeState.value
+        val found = state.found ?: return
+        if (state.isSaving) return
+
+        // H6 (Mohamed): offline meteen een melding. Anders wacht de transactie lang voor ze faalt.
+        if (_uiState.value.isOffline) {
+            _checkCodeState.update { it.copy(error = R.string.check_code_offline) }
+            return
+        }
+
+        _checkCodeState.update { it.copy(isSaving = true, error = null) }
+        // viewModelScope: de transactie loopt door als het scherm draait (G2).
+        viewModelScope.launch {
+            try {
+                reservationRepository.markCollected(found.reservation.id)
+                // Gelukt: dialoog dicht en een Snackbar. De rij in de lijst wordt vanzelf
+                // "Opgehaald", want snapshots() stuurt de nieuwe status.
+                _checkCodeState.value = CheckCodeUiState()
+                _collectedMessage.value = CollectedMessage(
+                    name = found.reservation.customerName,
+                    quantity = found.reservation.quantity
+                )
+            } catch (e: FirebaseFirestoreException) {
+                // H6 (Mohamed): de code zegt waarom het mislukte, zoals in BagDetailViewModel (K8).
+                val message = when (e.code) {
+                    FirebaseFirestoreException.Code.FAILED_PRECONDITION -> R.string.check_code_already_collected
+                    FirebaseFirestoreException.Code.NOT_FOUND -> R.string.check_code_not_found
+                    FirebaseFirestoreException.Code.UNAVAILABLE -> R.string.check_code_offline
+                    FirebaseFirestoreException.Code.PERMISSION_DENIED -> R.string.check_code_no_permission
+                    else -> R.string.check_code_failed
+                }
+                _checkCodeState.update { it.copy(isSaving = false, error = message) }
+            } catch (e: FirebaseException) {
+                // Enkel Firebase-fouten opvangen: een CancellationException gaat zo gewoon door.
+                _checkCodeState.update { it.copy(isSaving = false, error = R.string.check_code_failed) }
+            }
+        }
+    }
+
+    // H6 (Mohamed): dialoog sluiten (Annuleren, of naast de dialoog tikken), maar niet tijdens het opslaan.
+    fun onCheckCodeDismiss() {
+        if (_checkCodeState.value.isSaving) return
+        _checkCodeState.value = CheckCodeUiState()
+    }
+
+    // H6 (Mohamed): het scherm heeft de Snackbar getoond.
+    fun onCollectedMessageShown() {
+        _collectedMessage.value = null
     }
 
     // G1: houdt bij of er internet is. Komt het terug terwijl er niets te zien is (leeg of een fout),
