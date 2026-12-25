@@ -13,6 +13,7 @@ import com.example.mobiledevelopmentproject.data.NetworkChecker
 import com.example.mobiledevelopmentproject.data.location.ChosenLocation
 import com.example.mobiledevelopmentproject.data.location.ChosenLocationRepository
 import com.example.mobiledevelopmentproject.data.model.Bag
+import com.example.mobiledevelopmentproject.data.model.StoreCategory
 import com.example.mobiledevelopmentproject.data.model.isAvailable
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -48,8 +49,11 @@ data class NearbyBag(val bag: Bag, val distanceKm: Double)
 private data class FilteredBags(
     val step: Int,
     val maxKm: Int?,
+    // K6 categorie (Mohamed): de gekozen categorie, null = "Alle".
+    val category: StoreCategory?,
     val all: List<NearbyBag>,
-    val inRange: List<NearbyBag>
+    // K6 categorie (Mohamed): heette inRange, maar is nu gefilterd op afstand én categorie.
+    val filtered: List<NearbyBag>
 )
 
 data class CustomerHomeUiState(
@@ -64,6 +68,8 @@ data class CustomerHomeUiState(
     val distanceStep: Int = DEFAULT_DISTANCE_STEP,
     // K6 (Mohamed): de grens in km die bij die stap hoort, null = "Alles". Handig voor de teksten.
     val maxDistanceKm: Int? = null,
+    // K6 categorie (Mohamed): de gekozen chip, null = "Alle".
+    val selectedCategory: StoreCategory? = null,
     // K6 (Mohamed): hoeveel pakketten er zonder filter zijn. Zo ziet het scherm het verschil
     // tussen "nergens pakketten" en "wel pakketten, maar niet binnen de grens".
     val totalAvailable: Int = 0
@@ -97,6 +103,10 @@ class CustomerHomeViewModel(
     // Ze zit in de ViewModel, en die blijft bestaan bij een rotatie: de keuze blijft dus bewaard.
     private val distanceStep = MutableStateFlow(DEFAULT_DISTANCE_STEP)
 
+    // K6 categorie (Mohamed): de gekozen categorie, null = "Alle". Zelfde idee als distanceStep:
+    // combine rekent opnieuw als ze verandert, en ze blijft bewaard bij een rotatie.
+    private val selectedCategory = MutableStateFlow<StoreCategory?>(null)
+
     // Het wachten op Firestore nadat het internet terugkwam, zie waitForServer.
     private var waitJob: Job? = null
 
@@ -110,8 +120,20 @@ class CustomerHomeViewModel(
         distanceStep.value = step.coerceIn(0, DISTANCE_STEPS_KM.lastIndex)
     }
 
+    // K6 categorie (Mohamed): de klant tikt op een chip. null = "Alle".
+    fun onCategoryChange(category: StoreCategory?) {
+        selectedCategory.value = category
+    }
+
+    // K6 categorie (Mohamed): knop "Wis filters": afstand terug op "Alles" én categorie op "Alle".
+    fun onClearFilters() {
+        distanceStep.value = DEFAULT_DISTANCE_STEP
+        selectedCategory.value = null
+    }
+
     // Knop "Opnieuw proberen" na een fout.
     // K6 (Mohamed): distanceStep wordt hier niet aangeraakt, dus de gekozen afstand blijft.
+    // K6 categorie (Mohamed): selectedCategory ook niet, dus de gekozen categorie blijft.
     fun onRetry() {
         _uiState.update { it.copy(isLoading = true, error = null) }
         observeBags()
@@ -158,9 +180,11 @@ class CustomerHomeViewModel(
     // K5, realtime: snapshots() in BagRepository stuurt een nieuwe lijst telkens een pakket in
     // Firestore verandert (nieuw pakket, iemand reserveert en quantityLeft daalt, uitverkocht).
     // combine rekent opnieuw als óf de pakketten, óf de locatie, óf de minuut verandert.
-    // K6 (Mohamed): en ook als de klant de slider verschuift (vierde Flow). combine met
-    // een lambda kan tot 5 Flows aan. Firestore wordt daarbij niet opnieuw gevraagd:
+    // K6 (Mohamed): en ook als de klant de slider verschuift (vierde Flow). Firestore wordt daarbij niet opnieuw gevraagd:
     // de laatste lijst pakketten zit al in combine, enkel het filter rekent opnieuw.
+    // K6 categorie (Mohamed): de gekozen categorie is de vijfde Flow. combine met een lambda kan
+    // tot 5 Flows aan, dit is dus het maximum. Komt er een zesde bij, dan zou ik de stap en de
+    // categorie samen in één data class BagFilter zetten, in één MutableStateFlow.
     private fun observeBags() {
         // Eerst de oude stoppen, anders luisteren er twee tegelijk naar Firestore.
         bagsJob?.cancel()
@@ -170,12 +194,15 @@ class CustomerHomeViewModel(
                 bagRepository.observeAvailableBags(),
                 ChosenLocationRepository.location,
                 minuteTicker(),
-                distanceStep
-            ) { bags, location, now, step ->
+                distanceStep,
+                selectedCategory
+            ) { bags, location, now, step, category ->
                 // K6 (Mohamed): eerst de volledige gesorteerde lijst, daarna het filter op afstand.
                 val all = toNearbyBags(bags, location, now)
                 val maxKm = DISTANCE_STEPS_KM[step]
-                FilteredBags(step, maxKm, all, filterByDistance(all, maxKm))
+                val inRange = filterByDistance(all, maxKm)
+                // K6 categorie (Mohamed): als laatste het filter op categorie, op wat er overblijft.
+                FilteredBags(step, maxKm, category, all, filterByCategory(inRange, category))
             }
                 // Een fout van Firestore (bv. geen toegang door de security rules) stopt de Flow:
                 // daarna komt er niets meer binnen. Daarom start "Opnieuw proberen" alles opnieuw.
@@ -188,11 +215,13 @@ class CustomerHomeViewModel(
                     _uiState.update {
                         it.copy(
                             isLoading = false,
-                            bags = result.inRange,
+                            bags = result.filtered,
                             error = null,
                             // K6 (Mohamed): de slider, de grens en het aantal zonder filter.
                             distanceStep = result.step,
                             maxDistanceKm = result.maxKm,
+                            // K6 categorie (Mohamed): totalAvailable hieronder blijft zonder filters.
+                            selectedCategory = result.category,
                             totalAvailable = result.all.size
                         )
                     }
@@ -225,6 +254,12 @@ class CustomerHomeViewModel(
     // De lijst is al gesorteerd, en filter behoudt de volgorde: dus nog altijd op afstand.
     private fun filterByDistance(all: List<NearbyBag>, maxKm: Int?): List<NearbyBag> {
         return if (maxKm == null) all else all.filter { it.distanceKm <= maxKm }
+    }
+
+    // K6 categorie (Mohamed): enkel de pakketten van deze categorie. null = "Alle".
+    // Oude pakketten zonder categorie ("") passen bij geen enkele chip, enkel bij "Alle".
+    private fun filterByCategory(bags: List<NearbyBag>, category: StoreCategory?): List<NearbyBag> {
+        return if (category == null) bags else bags.filter { it.bag.category == category.value }
     }
 
     // Geeft meteen het huidige tijdstip, en daarna elke minuut opnieuw.

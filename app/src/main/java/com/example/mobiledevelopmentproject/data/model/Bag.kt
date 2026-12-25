@@ -5,7 +5,7 @@ import com.google.firebase.firestore.DocumentId
 import com.google.firebase.firestore.GeoPoint
 
 // Een document in de collectie "bags".
-// storeName en location zijn een kopie van de winkel, zo hoef je die niet apart op te vragen.
+// storeName, location en category zijn een kopie van de winkel, zo hoef je die niet apart op te vragen.
 data class Bag(
     @DocumentId var id: String = "",
     var storeId: String = "",
@@ -20,6 +20,10 @@ data class Bag(
     var pickupStart: Timestamp = Timestamp(0, 0),
     var pickupEnd: Timestamp = Timestamp(0, 0),
     var location: GeoPoint = GeoPoint(0.0, 0.0),
+    // K6 (Mohamed): kopie van Store.category (bv. "bakery"), zoals storeName en location.
+    // Zo kan de klant filteren op categorie zonder de winkel apart op te vragen.
+    // Standaard "": oude pakketten zonder dit veld worden nog altijd ingelezen.
+    var category: String = "",
     // false als de handelaar het pakket offline haalt (H7).
     var active: Boolean = true,
     var photoBase64: String = "",

@@ -90,9 +90,16 @@ fun CustomerHomeScreen(
                         onStepChange = viewModel::onDistanceStepChange
                     )
                 }
+                // K6 categorie (Mohamed): de chips onder de slider, met dezelfde voorwaarde.
+                item(key = "category_filter") {
+                    CategoryFilter(
+                        selected = uiState.selectedCategory,
+                        onSelect = viewModel::onCategoryChange
+                    )
+                }
             }
 
-            // G1: geen internet, maar wel pakketten uit de cache: een melding onder de slider.
+            // G1: geen internet, maar wel pakketten uit de cache: een melding onder de filters.
             if (uiState.showOfflineBanner) {
                 item(key = "offline") {
                     OfflineBanner(
@@ -102,7 +109,8 @@ fun CustomerHomeScreen(
                 }
             }
 
-            // Precies één van de zes: laden, geen internet, fout, leeg, leeg binnen de grens of de lijst.
+            // Precies één van de zeven: laden, geen internet, fout, leeg, leeg door de categorie,
+            // leeg binnen de grens of de lijst.
             when {
                 // Tijdens het laden: grijze kaarten op de plaats van de pakketten (scherm 17).
                 uiState.isLoading -> {
@@ -140,8 +148,21 @@ fun CustomerHomeScreen(
                         onButtonClick = onChooseOtherLocation
                     )
                 }
+                // K6 categorie (Mohamed): er zijn wel pakketten, maar geen van deze categorie binnen de
+                // afstand. Dit staat vóór het geval hieronder, want dat gaat enkel over de afstand.
+                uiState.bags.isEmpty() && uiState.selectedCategory != null -> messageItem { modifier ->
+                    EmptyState(
+                        icon = R.drawable.ic_bag,
+                        title = stringResource(R.string.bags_empty_filtered_title),
+                        text = stringResource(R.string.bags_empty_filtered_text),
+                        modifier = modifier,
+                        buttonText = stringResource(R.string.button_clear_filters),
+                        onButtonClick = viewModel::onClearFilters
+                    )
+                }
                 // K6 (Mohamed): er zijn wel pakketten, maar allemaal buiten de grens.
-                // Hier is maxDistanceKm nooit null: bij "Alles" is bags even groot als totalAvailable.
+                // Hier is maxDistanceKm nooit null: bij "Alles" (en categorie "Alle") is bags even groot
+                // als totalAvailable.
                 uiState.bags.isEmpty() -> messageItem { modifier ->
                     EmptyState(
                         icon = R.drawable.ic_bag,

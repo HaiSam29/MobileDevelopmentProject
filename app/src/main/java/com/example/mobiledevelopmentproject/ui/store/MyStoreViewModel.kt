@@ -423,9 +423,9 @@ class MyStoreViewModel(
 
         viewModelScope.launch {
             try {
-                // De pakketten bewaren een kopie van de naam en de locatie van de winkel.
-                // Enkel als die veranderd is, werken we ook de pakketten bij.
-                val bagsToUpdate = if (nameOrLocationChanged(store)) {
+                // De pakketten bewaren een kopie van de naam, de locatie en de categorie van de winkel.
+                // Enkel als één daarvan veranderd is, werken we ook de pakketten bij.
+                val bagsToUpdate = if (copiedFieldsChanged(store)) {
                     bagRepository.getBagRefsForStore(uid)
                 } else {
                     emptyList()
@@ -450,9 +450,13 @@ class MyStoreViewModel(
 
     // Een nieuwe winkel heeft nog geen pakketten, de query geeft dan een lege lijst.
     // Is de winkel niet geladen (savedStore null), dan weten we niet wat er stond: dan ook bijwerken.
-    private fun nameOrLocationChanged(store: Store): Boolean {
+    // K6 (Mohamed): heette nameOrLocationChanged. De pakketten kopiëren nu ook de categorie, dus de naam
+    // zegt nu wat de functie echt controleert: is een van de gekopieerde velden veranderd?
+    private fun copiedFieldsChanged(store: Store): Boolean {
         val old = savedStore ?: return true
-        return old.name != store.name || old.location != store.location
+        return old.name != store.name ||
+            old.location != store.location ||
+            old.category != store.category
     }
 
     companion object {

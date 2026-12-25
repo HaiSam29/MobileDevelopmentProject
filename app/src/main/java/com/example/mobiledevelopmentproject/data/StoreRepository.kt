@@ -23,15 +23,22 @@ class StoreRepository(
     private val stores = firestore.collection(STORES_COLLECTION)
 
     // Maakt de winkel aan of overschrijft ze.
-    // bagsToUpdate: pakketten van deze winkel die een kopie van de naam en de locatie hebben
-    // (storeName en location). Die worden mee bijgewerkt, anders kloppen afstand en kaart niet meer.
+    // bagsToUpdate: pakketten van deze winkel die een kopie van de naam, de locatie en de categorie hebben
+    // (storeName, location en category). Die worden mee bijgewerkt, anders kloppen afstand, kaart
+    // en het filter op categorie (K6) niet meer.
     // Eén WriteBatch: de winkel en alle pakketten slagen samen of mislukken samen.
     suspend fun saveStore(store: Store, bagsToUpdate: List<DocumentReference> = emptyList()) {
         val batch = firestore.batch()
         batch.set(stores.document(store.ownerId), store)
         for (bag in bagsToUpdate) {
-            // update() wijzigt enkel deze twee velden, de rest van het pakket blijft zoals het is.
-            batch.update(bag, "storeName", store.name, "location", store.location)
+            // update() wijzigt enkel deze drie velden, de rest van het pakket blijft zoals het is.
+            // K6 (Mohamed): category is het derde veld.
+            batch.update(
+                bag,
+                "storeName", store.name,
+                "location", store.location,
+                "category", store.category
+            )
         }
 
         // Zonder internet blijft commit().await() wachten, zie AuthRepository.

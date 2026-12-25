@@ -207,6 +207,8 @@ class CreateBagViewModel(
             // Kopie van de winkel, zo moet de klant de winkel niet apart opvragen.
             storeName = store.name,
             location = store.location,
+            // K6 (Mohamed): ook de categorie, voor het filter op Ontdekken.
+            category = store.category,
             title = state.title.trim(),
             description = state.description.trim(),
             price = requireNotNull(parseAmount(state.price)),

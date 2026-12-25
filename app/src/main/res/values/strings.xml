@@ -159,6 +159,12 @@
     <string name="bags_empty_in_range_text">Er zijn wel pakketten verder weg. Schuif de slider verder of toon alles.</string>
     <string name="button_show_all_bags">Toon alle pakketten</string>
 
+    <!-- Filter op categorie (K6) -->
+    <string name="category_filter_all">Alle</string>
+    <string name="bags_empty_filtered_title">Geen pakketten gevonden</string>
+    <string name="bags_empty_filtered_text">Er zijn geen pakketten van deze categorie binnen de gekozen afstand.</string>
+    <string name="button_clear_filters">Wis filters</string>
+
     <!-- Kaart met winkels (K4) -->
     <plurals name="map_store_count">
         <item quantity="one">%d winkel</item>
